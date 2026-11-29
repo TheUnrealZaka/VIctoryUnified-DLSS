@@ -2133,9 +2133,11 @@ fn room_allowed(credited: bool, budget: u64, used: u64, guard_on: bool) -> bool 
     credited && !(guard_on && real_budget_blocks(credited, budget, used))
 }
 
-/// `VICTORY_TEXTURE_FIRST_UPLOAD_MB` (default 128, 0..=512), the bounded
-/// allowance over the normal 72% line for slots that draw black until they
-/// have a host texture. 0 keeps the old strict line.
+/// `VICTORY_TEXTURE_FIRST_UPLOAD_MB` (default 0 here, 0..=512; upstream 128),
+/// the bounded allowance over the normal 72% line for slots that draw black
+/// until they have a host texture. 0 keeps the strict line: with 128, VRAM
+/// and then RAM filled up until the game crawled (white textures), as users
+/// of the launcher reported in 1.2.2 and fixed in 1.2.4 by setting 0.
 #[cfg(windows)]
 fn first_upload_allowance_mb() -> u64 {
     static ALLOWANCE_MB: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
@@ -2143,7 +2145,7 @@ fn first_upload_allowance_mb() -> u64 {
         std::env::var("VICTORY_TEXTURE_FIRST_UPLOAD_MB")
             .ok()
             .and_then(|v| v.trim().parse::<u64>().ok())
-            .unwrap_or(128)
+            .unwrap_or(0)
             .clamp(0, 512)
     })
 }

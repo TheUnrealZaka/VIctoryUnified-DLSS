@@ -5872,7 +5872,13 @@ impl State {
             let recording = self.recording;
             // The whole range: a shader may index past the entries its
             // used-resource list names (descriptor arrays).
-            for k in 0..n {
+            // (`VICTORY_TABLE_BIG_NAMED=1`, off by default: of a table of
+            // more than 64 slots whose program picks no slot by a root
+            // constant, only the slots the used-resource list names. The
+            // others are not made; a program that reads one by another way
+            // sees what the slot held before.)
+            let skip_unnamed = big_named() && n > 64 && group.indexed.is_empty();
+            for k in (0..n).filter(|&k| !skip_unnamed || group.entry(k).is_some()) {
                 let index = first + k;
                 // A view this list has made before: its descriptor copied,
                 // and nothing more if nothing changed in the list since.
@@ -8809,4 +8815,10 @@ mod zero_alloc_tests {
             base_ns / fast_ns
         );
     }
+}
+
+/// `VICTORY_TABLE_BIG_NAMED=1`: see [`State::tables`]. Off by default.
+fn big_named() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("VICTORY_TABLE_BIG_NAMED").is_some_and(|v| v == "1"))
 }
