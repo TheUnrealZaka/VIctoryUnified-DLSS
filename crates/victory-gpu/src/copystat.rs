@@ -1353,6 +1353,11 @@ fn log_heap_elsewhere() {
     );
 }
 
+/// Bytes in megabytes, for the log lines.
+fn mb(bytes: u64) -> f64 {
+    bytes as f64 / (1024.0 * 1024.0)
+}
+
 /// Microseconds since the first call.
 fn now_us() -> u64 {
     static EPOCH: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
