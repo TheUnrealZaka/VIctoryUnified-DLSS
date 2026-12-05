@@ -116,6 +116,7 @@ pub extern "system" fn CreateWindowExA(
 /// its proportions, and centred; what it shows is scaled to it (the swap
 /// chain stretches).
 fn fit(parent: HWND, x: i32, y: i32, width: i32, height: i32) -> (i32, i32, i32, i32) {
+    ensure_dpi_aware();
     let mut area = RECT::default();
     // SAFETY: `area` receives the primary monitor's work area.
     let known =
@@ -129,6 +130,37 @@ fn fit(parent: HWND, x: i32, y: i32, width: i32, height: i32) -> (i32, i32, i32,
     let left = area.left + (area.right - area.left - w) / 2;
     let top = area.top + (area.bottom - area.top - h) / 2;
     (left, top, w, h)
+}
+
+/// Opts the process into Per-Monitor V2 DPI awareness before the title's
+/// first window (`LARP_DPI_AWARE=0` leaves Windows' scaling on), so a scaled
+/// desktop (125%, 150%) reports physical pixels: the window, work area and
+/// borderless monitor box are then sharp and sized in real pixels instead of
+/// being stretched by DWM.
+fn ensure_dpi_aware() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        if std::env::var_os("LARP_DPI_AWARE").is_some_and(|v| v == "0") {
+            return;
+        }
+        use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
+        // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = (DPI_AWARENESS_CONTEXT)-4
+        const PER_MONITOR_AWARE_V2: isize = -4;
+        // SAFETY: user32 is loaded (this runs inside CreateWindowEx); the
+        // function, present since Windows 10 1703, takes one handle-sized
+        // value and returns a BOOL.
+        unsafe {
+            let user32 = GetModuleHandleW(w!("user32.dll"));
+            if !user32.is_null()
+                && let Some(proc) =
+                    GetProcAddress(user32, c"SetProcessDpiAwarenessContext".as_ptr().cast())
+            {
+                let set: unsafe extern "system" fn(isize) -> i32 = std::mem::transmute(proc);
+                let ok = set(PER_MONITOR_AWARE_V2) != 0;
+                tracing::info!(ok, "per-monitor v2 DPI awareness requested");
+            }
+        }
+    });
 }
 
 /// `width` x `height` scaled down to fit `area`, or unchanged if it fits
