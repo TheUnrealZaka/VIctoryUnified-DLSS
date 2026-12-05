@@ -2,8 +2,8 @@ larp, GIMZZY build, for GTA VI, Xbox Series files.
 
 1. configure.cmd     once: asks for the game's folder (the one with game_scarlett_master.exe).
                      Then asks where the shader cache goes. Run it again to change either.
-2. play.cmd          starts the game: asks for Series X or Series S, the resolution, and the
-                     ultrawide mod (experimental). The first time it also asks which drive or
+2. play.cmd          starts the game: asks for Series X or Series S and the resolution.
+                     The first time it also asks which drive or
                      folder the shader cache goes to, and about an NVIDIA driver setting.
                      Keep the intro video with -Intro: play.cmd -Intro
    change-cache.cmd  asks again where the shader cache goes. Close the game first.

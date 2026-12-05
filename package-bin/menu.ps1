@@ -32,31 +32,6 @@ Write-Host ""
 Write-Host "Starting: Series $(@('X', 'S')[$console]), $size"
 if ($WhatIf) { return }
 
-# Ultrawide: VI-Ultrawide by outcome (https://github.com/outcome/VI-Ultrawide), someone else's mod, not
-# included. Choosing Yes downloads its dxgi.dll (v0.1.6) from the author's release into bin\ultrawide\
-# once, and keeps it only if it matches the checksum below. It is put next to larp.exe only while chosen.
-$uwFrom = Join-Path $PSScriptRoot 'ultrawide\dxgi.dll'
-$uwTo = Join-Path $PSScriptRoot 'dxgi.dll'
-$uwUrl = 'https://github.com/outcome/VI-Ultrawide/releases/download/v0.1.6/dxgi.dll'
-$uwSha = '668a2831c01467d7d9375156e5836aefaf5fcb9a94f9c850ecac63c3ba7e41da'
-if ((Read-Choice 'Ultrawide mod? (experimental with larp; Yes downloads it from its author the first time)' @('Yes', 'No') 2) -eq 0) {
-    if (-not (Test-Path $uwFrom)) {
-        $part = "$uwFrom.part"
-        try {
-            New-Item -ItemType Directory -Force (Split-Path -Parent $uwFrom) | Out-Null
-            Write-Host "downloading $uwUrl"
-            [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-            $ProgressPreference = 'SilentlyContinue'
-            Invoke-WebRequest -Uri $uwUrl -OutFile $part -UseBasicParsing
-            if ((Get-FileHash -LiteralPath $part -Algorithm SHA256).Hash -ne $uwSha) { throw 'the downloaded file does not match the expected checksum' }
-            Move-Item -LiteralPath $part -Destination $uwFrom -Force
-        }
-        catch { Write-Host "ultrawide: not installed: $($_.Exception.Message)" -ForegroundColor Yellow }
-        finally { if (Test-Path $part) { Remove-Item -LiteralPath $part -Force } }
-    }
-    if (Test-Path $uwFrom) { Copy-Item -LiteralPath $uwFrom -Destination $uwTo -Force; Write-Host 'ultrawide: on (settings: bin\uw-options.ini)' }
-}
-elseif ((Test-Path $uwTo) -and (Test-Path $uwFrom)) { Remove-Item -LiteralPath $uwTo }
 # The NVIDIA driver setting for larp.exe (nvidia-profile.cmd): asked about once, on a PC with the
 # NVIDIA driver. It changes a driver setting and needs administrator rights, so it asks first.
 # Delete %APPDATA%\GimzzyLarp\nvidia-asked.txt to be asked again, or run nvidia-profile.cmd.
