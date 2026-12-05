@@ -1,0 +1,29 @@
+MOUSE AND KEYBOARD (keyboard = on in options.ini)
+
+Move                 W A S D
+Camera               mouse
+Shoot / aim          left click / right click
+Sprint               left Shift
+Jump                 Space
+Enter / exit car     F
+Reload / melee       R
+Cover                Q
+Weapon wheel         hold Tab, point with the mouse
+Crouch               left Ctrl
+Look behind          C or middle click
+Interact             E
+Camera view          V
+Walk                 hold G
+Phone / d-pad        arrows
+Pause                Esc
+Menus                Enter (ok), Backspace (back)
+
+DRIVING: press Caps Lock (press again when you get out)
+Throttle / brake     W / S
+Steer                A / D
+Handbrake            Space
+Horn                 E
+
+F2   free the mouse pointer / take it back
+F10  settings menu
+Alt+Enter  borderless window

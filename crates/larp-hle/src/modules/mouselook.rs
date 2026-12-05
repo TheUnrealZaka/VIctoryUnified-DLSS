@@ -1,0 +1,313 @@
+// Ported from Darner (GPL-3.0); GIMZZY - modified build, 2026-12-05
+//! Mouse and keyboard play (`LARP_KEYBOARD=1`): 1:1 mouse camera aiming and
+//! mouse buttons on top of the keyboard's stand-in gamepad.
+//!
+//! The camera part is Darner's native mouse hook (`mousehook.rs`), reduced to
+//! the look hook: on return from the title's look input function the mouse's
+//! movement is added to the camera's heading and pitch. Movement comes from
+//! raw input on a thread of ours. While captured the pointer is held in the
+//! middle of the title's window. F2 releases and takes it again; the F10 menu
+//! and losing focus release it.
+//!
+//! While the weapon wheel is held (Tab, left shoulder) the mouse points the
+//! right stick instead of turning the camera.
+
+use std::cell::RefCell;
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicUsize, Ordering::Relaxed};
+use std::sync::{LazyLock, Mutex, PoisonError};
+
+use larp_loader::callhook::{self, Regs};
+use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
+use windows_sys::Win32::Graphics::Gdi::ClientToScreen;
+use windows_sys::Win32::System::Threading::GetCurrentProcessId;
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState;
+use windows_sys::Win32::UI::Input::{
+    GetRawInputData, HRAWINPUT, RAWINPUT, RAWINPUTDEVICE, RAWINPUTHEADER, RID_INPUT, RIDEV_INPUTSINK,
+    RIM_TYPEMOUSE, RegisterRawInputDevices,
+};
+use windows_sys::Win32::UI::WindowsAndMessaging as wm;
+
+/// The title's look input function and its first bytes (build 1.0.2.1, the
+/// same executable hash as larp's hooks).
+const LOOK_PULL: usize = 0x00e4_e3d0;
+const LOOK_PULL_PROLOGUE: [u8; 8] = [0x41, 0x57, 0x41, 0x56, 0x56, 0x57, 0x55, 0x53];
+/// The engine's millisecond clock.
+const ENGINE_TIME_MS: usize = 0x0abb_ef40;
+const DEFAULT_SENS: f32 = 0.0015;
+
+static BASE: AtomicUsize = AtomicUsize::new(0);
+static AFTER: AtomicUsize = AtomicUsize::new(0);
+static DX: AtomicI32 = AtomicI32::new(0);
+static DY: AtomicI32 = AtomicI32::new(0);
+static CAPTURED: AtomicBool = AtomicBool::new(false);
+static MENU_OPEN: AtomicBool = AtomicBool::new(false);
+static WHEEL_HELD: AtomicBool = AtomicBool::new(false);
+static WHEEL: Mutex<(f32, f32)> = Mutex::new((0.0, 0.0));
+
+static ENABLED: LazyLock<bool> = LazyLock::new(|| std::env::var_os("LARP_KEYBOARD").is_some_and(|v| v == "1"));
+static SENS: LazyLock<f32> = LazyLock::new(|| {
+    std::env::var("LARP_MOUSE_SENS")
+        .ok()
+        .and_then(|v| v.trim().parse::<f32>().ok())
+        .filter(|v| v.is_finite())
+        .unwrap_or(DEFAULT_SENS)
+        .clamp(0.00005, 0.05)
+});
+static INVERT_Y: LazyLock<bool> =
+    LazyLock::new(|| std::env::var_os("LARP_MOUSE_INVERT_Y").is_some_and(|v| v == "1"));
+
+/// Whether mouse and keyboard play was asked for.
+pub fn enabled() -> bool {
+    *ENABLED
+}
+
+/// Whether the pointer is ours now: the title's window hides it.
+pub(crate) fn captured() -> bool {
+    CAPTURED.load(Relaxed)
+}
+
+/// The settings menu takes the input, or has given it back.
+pub(crate) fn menu_open(open: bool) {
+    MENU_OPEN.store(open, Relaxed);
+}
+
+/// What the mouse adds to the keyboard's stand-in gamepad.
+#[derive(Default)]
+pub(crate) struct Mouse {
+    pub left_trigger: bool,
+    pub right_trigger: bool,
+    pub right_stick_click: bool,
+    /// The right stick while the weapon wheel is held.
+    pub wheel: Option<(f32, f32)>,
+}
+
+fn down(vk: i32) -> bool {
+    // SAFETY: a plain query.
+    unsafe { GetAsyncKeyState(vk) < 0 }
+}
+
+pub(crate) fn sample(wheel_held: bool) -> Mouse {
+    if !captured() {
+        WHEEL_HELD.store(false, Relaxed);
+        return Mouse::default();
+    }
+    let was = WHEEL_HELD.swap(wheel_held, Relaxed);
+    let wheel = wheel_held.then(|| {
+        let mut at = WHEEL.lock().unwrap_or_else(PoisonError::into_inner);
+        if !was {
+            *at = (0.0, 0.0);
+            DX.store(0, Relaxed);
+            DY.store(0, Relaxed);
+        }
+        let x = at.0 + DX.swap(0, Relaxed) as f32 / 120.0;
+        let y = at.1 - DY.swap(0, Relaxed) as f32 / 120.0;
+        let length = x.hypot(y).max(1.0);
+        *at = (x / length, y / length);
+        *at
+    });
+    // Windows reports the buttons by place on the desktop: swapped buttons swap here too.
+    Mouse {
+        left_trigger: down(2),
+        right_trigger: down(1),
+        right_stick_click: down(4),
+        wheel,
+    }
+}
+
+thread_local! {
+    /// Look calls running on this thread: the real return address and the block.
+    static CALLS: RefCell<Vec<(u64, u64)>> = const { RefCell::new(Vec::new()) };
+}
+
+unsafe extern "C" fn look_entered(regs: *mut Regs) {
+    // SAFETY: `callhook`'s saved registers and return slot.
+    let regs = unsafe { &mut *regs };
+    let block = regs.rcx;
+    if block < 0x1_0000 || block >> 47 != 0 || block & 3 != 0 {
+        return;
+    }
+    CALLS.with(|c| c.borrow_mut().push((regs.ret, block)));
+    regs.ret = AFTER.load(Relaxed) as u64;
+}
+
+unsafe extern "C" fn look_returned(_rax: u64, slot: *mut u64) {
+    let Some((ret, block)) = CALLS.with(|c| c.borrow_mut().pop()) else {
+        std::process::abort();
+    };
+    // SAFETY: `after_stub`'s return address slot.
+    unsafe { *slot = ret };
+    if !captured() || WHEEL_HELD.load(Relaxed) {
+        return;
+    }
+    let (dx, dy) = (DX.swap(0, Relaxed), DY.swap(0, Relaxed));
+    if dx == 0 && dy == 0 {
+        return;
+    }
+    let base = BASE.load(Relaxed);
+    // SAFETY: `block` is the look block the function just filled; the offsets
+    // are the ones Darner's hook writes on this build, and the clock lies in
+    // the image's data.
+    unsafe {
+        let at = block as *mut u8;
+        let scale = |offset: usize| {
+            let zoom = at.add(offset).cast::<f32>().read_unaligned();
+            if zoom.is_finite() && (0.02..=2.0).contains(&zoom) { zoom } else { 1.0 }
+        };
+        let heading = -(dx as f32) * *SENS * scale(0x30);
+        let up = if *INVERT_Y { dy as f32 } else { -(dy as f32) };
+        let pitch = up * *SENS * scale(0x34);
+        for (offset, add) in [(0usize, heading), (4, pitch)] {
+            let value = at.add(offset).cast::<f32>();
+            let now = value.read_unaligned();
+            value.write_unaligned(if now.is_finite() { now + add } else { add });
+        }
+        let now_ms = ((base + ENGINE_TIME_MS) as *const u32).read_unaligned();
+        at.add(0x8c).cast::<f32>().write_unaligned(1.0);
+        at.add(0x90).cast::<u32>().write_unaligned(now_ms);
+        at.add(0x94).write(1);
+    }
+}
+
+/// Places the look hook and starts the mouse thread, if asked for.
+///
+/// # Safety
+/// `base` is the mapped image of the supported build and no title thread runs yet.
+pub unsafe fn install(base: usize) {
+    if !enabled() {
+        return;
+    }
+    let stub = match callhook::after_stub(look_returned) {
+        Ok(stub) => stub,
+        Err(error) => {
+            tracing::warn!(%error, "mouse look not installed");
+            return;
+        }
+    };
+    AFTER.store(stub, Relaxed);
+    BASE.store(base, Relaxed);
+    // SAFETY: the caller's promise; `hook_entry` checks the first bytes.
+    if let Err(error) = unsafe { callhook::hook_entry(base + LOOK_PULL, &LOOK_PULL_PROLOGUE, look_entered) } {
+        tracing::warn!(%error, "mouse look not installed: the title's code differs");
+        return;
+    }
+    println!("mouse          look hook placed (F2 releases the pointer)");
+    std::thread::spawn(mouse_thread);
+}
+
+extern "system" fn raw_proc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    if message == wm::WM_INPUT && captured() {
+        let mut raw = RAWINPUT::default();
+        let mut size = size_of::<RAWINPUT>() as u32;
+        // SAFETY: room for one mouse record, its size given.
+        let read = unsafe {
+            GetRawInputData(
+                lparam as HRAWINPUT,
+                RID_INPUT,
+                (&raw mut raw).cast(),
+                &mut size,
+                size_of::<RAWINPUTHEADER>() as u32,
+            )
+        };
+        if read != u32::MAX && raw.header.dwType == RIM_TYPEMOUSE {
+            // SAFETY: the record is a mouse's.
+            let mouse = unsafe { raw.data.mouse };
+            // Relative movement only.
+            if mouse.usFlags & 1 == 0 {
+                DX.fetch_add(mouse.lLastX, Relaxed);
+                DY.fetch_add(mouse.lLastY, Relaxed);
+            }
+        }
+    }
+    // SAFETY: the system's own arguments.
+    unsafe { wm::DefWindowProcW(hwnd, message, wparam, lparam) }
+}
+
+/// Our foreground window, if the one in front is ours.
+fn our_window() -> Option<HWND> {
+    let mut process = 0;
+    // SAFETY: plain queries.
+    unsafe {
+        let window = wm::GetForegroundWindow();
+        wm::GetWindowThreadProcessId(window, &mut process);
+        (process == GetCurrentProcessId()).then_some(window)
+    }
+}
+
+fn hold_pointer(window: HWND) {
+    let mut area = RECT::default();
+    let mut corner = POINT::default();
+    // SAFETY: a window of ours; the structures are ours.
+    unsafe {
+        if wm::GetClientRect(window, &mut area) == 0 || ClientToScreen(window, &mut corner) == 0 {
+            return;
+        }
+        let (x, y) = (corner.x + area.right / 2, corner.y + area.bottom / 2);
+        let middle = RECT { left: x, top: y, right: x + 1, bottom: y + 1 };
+        wm::ClipCursor(&middle);
+    }
+}
+
+fn mouse_thread() {
+    let class: Vec<u16> = "larp mouse".encode_utf16().chain(Some(0)).collect();
+    // SAFETY: a message-only window of our own class, then raw mouse input to it.
+    let registered = unsafe {
+        let description = wm::WNDCLASSW {
+            lpfnWndProc: Some(raw_proc),
+            lpszClassName: class.as_ptr(),
+            ..std::mem::zeroed()
+        };
+        wm::RegisterClassW(&description);
+        let window = wm::CreateWindowExW(
+            0,
+            class.as_ptr(),
+            class.as_ptr(),
+            0,
+            0,
+            0,
+            0,
+            0,
+            wm::HWND_MESSAGE,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            std::ptr::null(),
+        );
+        let device = RAWINPUTDEVICE { usUsagePage: 1, usUsage: 2, dwFlags: RIDEV_INPUTSINK, hwndTarget: window };
+        !window.is_null() && RegisterRawInputDevices(&device, 1, size_of::<RAWINPUTDEVICE>() as u32) != 0
+    };
+    if !registered {
+        tracing::warn!("mouse: no raw input; the pointer is left alone");
+        return;
+    }
+    let mut released = false;
+    let mut f6 = false;
+    loop {
+        let mut message = wm::MSG::default();
+        // SAFETY: this thread's own queue.
+        unsafe {
+            wm::MsgWaitForMultipleObjects(0, std::ptr::null(), 0, 8, wm::QS_ALLINPUT);
+            while wm::PeekMessageW(&mut message, std::ptr::null_mut(), 0, 0, wm::PM_REMOVE) != 0 {
+                wm::DispatchMessageW(&message);
+            }
+        }
+        let pressed = down(0x71);
+        if pressed && !f6 && our_window().is_some() {
+            released = !released;
+        }
+        f6 = pressed;
+        let window = our_window().filter(|_| !released && !MENU_OPEN.load(Relaxed));
+        match window {
+            Some(window) => {
+                CAPTURED.store(true, Relaxed);
+                hold_pointer(window);
+            }
+            None => {
+                if CAPTURED.swap(false, Relaxed) {
+                    DX.store(0, Relaxed);
+                    DY.store(0, Relaxed);
+                    // SAFETY: gives the pointer back.
+                    unsafe { wm::ClipCursor(std::ptr::null()) };
+                }
+            }
+        }
+    }
+}

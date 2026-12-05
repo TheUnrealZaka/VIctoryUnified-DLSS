@@ -1,0 +1,66 @@
+GIMZZY's larp build - CHANGES
+larp, modified 2026-12-05. GPL-3.0-or-later (LICENSE.txt); the source for this
+build is the gimzzy-larp-src folder, offered with this download. See
+COPYRIGHT-GIMZZY.txt, CREDITS.txt and THIRD-PARTY-NOTICES.txt.
+
+FIXES
+- TV and phone call audio
+- 1440p output
+- Water
+- Shadows
+
+FRAME GENERATION
+- NVIDIA Streamline frame generation, with code from Darner (F10 > Frame
+  generator > streamline, then restart; needs hardware-accelerated GPU
+  scheduling)
+- MFG Unlocker switch in the F10 menu, for 3x and up on RTX 40 and frame
+  generation on RTX 20/30: put MFGUnlocker.dll in bin\mfg (third-party mod,
+  not included), set Frame generator to streamline, restart. Not tested on
+  RTX 20/30
+- With MFGUnlocker.dll in bin\mfg, the streamline generator is chosen for you
+  while the setting is default (4x seen working on an RTX 4070 Ti SUPER)
+- The mod's own Backspace menu is turned off (its key is moved to F24)
+
+IN THE GAME
+- Mouse and keyboard like a PC GTA: WASD, mouse camera, click to shoot and aim,
+  key pictures in place of button prompts (ported from Darner; keys in
+  KEYBOARD.txt, Caps Lock for driving). Not yet tested in game
+- Button prompts follow what you use: controller or keyboard (not tested in game)
+- shader_wait = skip in options.ini plays without waiting for pipelines; a bar
+  stuck on its last few lets go after 90 seconds; all processors compile while
+  you wait (not yet tested in game)
+- audio_gain is now 1 (was 2), against clicking and crackling (not confirmed)
+- Asks which drive or folder the shader cache goes to; configure.cmd and change-cache.cmd ask
+  again. The NVIDIA driver's own cache stays on C:
+- F2 frees the mouse pointer (F2 again to take it back)
+- Saves, settings and play.log / play.log.err are kept in
+  %APPDATA%\GimzzyLarp (an older data folder is copied there once)
+- "GIMZZY build" line in the F10 menu
+- Fullscreen toggle in the F10 menu (picture page)
+- Window title: Americas | Larp, Gimzzy, with FPS figures
+
+PLAY.CMD MENU
+- Pick Series X or Series S and the resolution
+- Ultrawide option: VI-Ultrawide by outcome (not included; picking Yes
+  downloads it from its author; experimental, not tested with larp)
+- NVIDIA driver setting 0x001abc0f for larp.exe, offered as needed to fix
+  crashes: asked the first time, asks again on No, needs administrator. Undo with
+  nvidia-profile.cmd -Remove
+
+OPTIONS.INI
+- recording_threads: if the game freezes for seconds in busy places, try 5
+  (one player's tip; not measured by us)
+- audio_gain, audio_reverb: to try against crackling
+
+KNOWN ISSUES
+- Ultrawide: our one test with it on ended in a GPU crash (device removed); leave it off if you crash
+- One player had a GPU crash (device removed) getting on a sports bike; cause
+  not known
+- Some players report problems at 1440p; try 4K (heavier: more stutter and FPS drops) or 1080p
+- Some players report crackling audio after about 40 to 60 minutes; cause not
+  confirmed
+- Frame generation can make the HUD, car light trails and shadows flicker
+
+COMING SOON
+- Weather fixes
+- Mod menu

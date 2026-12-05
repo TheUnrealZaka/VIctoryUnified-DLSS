@@ -1,3 +1,11 @@
 #!/bin/sh
-# Enforces the asset policy on every commit. Install with: cargo xtask install-hooks
-exec cargo xtask policy --staged
+# Asset policy: nothing from the game (or any other binary/proprietary file) is committed.
+# shortcut: extension denylist only (xtask's allowlist check went with the larp import); port a real allowlist if this repo grows binary assets.
+bad=$(git diff --cached --name-only --diff-filter=ACMR |
+  grep -Ei '\.(exe|dll|pdb|lib|sys|obj|exp|ilk|xvd|xvc|msixvc|xsp|cab|msi|bin|dat|pak|rpf|dds|ktx2?|dxbc|dxil|cso|spv|wav|xma|ogg|opus|mp3|mp4|bik|bk2|awc|zip|7z|rar)$' |
+  grep -vx 'crates/larp-formats/src/bcpack-tables.bin')
+if [ -n "$bad" ]; then
+  echo "pre-commit: refusing binary/game files (asset policy):" >&2
+  echo "$bad" >&2
+  exit 1
+fi
