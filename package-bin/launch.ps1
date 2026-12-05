@@ -6,7 +6,8 @@
 # stream budget from options.ini, both in the package's folder, at each launch. The shader cache, the
 # game's saves and settings, and the log stay there too: cache\, data\, logs\play.log (written anew at
 # each launch).
-param([switch]$Intro, [switch]$SeriesS, [string]$Resolution, [switch]$ChooseCache)
+# -DefaultStreamBudget MB is used when options.ini leaves stream_budget at default (play-5060.cmd).
+param([switch]$Intro, [switch]$SeriesS, [string]$Resolution, [switch]$ChooseCache, [string]$DefaultStreamBudget)
 $ErrorActionPreference = 'Stop'
 $bin = $PSScriptRoot
 $here = Split-Path -Parent $bin
@@ -69,6 +70,7 @@ if (Test-Path $ini) {
         $opt[$k] = $v
     }
 }
+if ($DefaultStreamBudget -and $opt['stream_budget'] -eq 'default') { $opt['stream_budget'] = $DefaultStreamBudget }
 if ($opt['frame_rate'] -notin '30', '40', '60') {
     throw "${ini}: frame_rate is 30, 40 or 60, not $($opt['frame_rate'])"
 }

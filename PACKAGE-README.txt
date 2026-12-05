@@ -7,6 +7,9 @@ larp, GIMZZY build, for GTA VI, Xbox Series files.
                      folder the shader cache goes to, and about an NVIDIA driver setting.
                      Keep the intro video with -Intro: play.cmd -Intro
    change-cache.cmd  asks again where the shader cache goes. Close the game first.
+   play-5060.cmd     for a laptop with an RTX 5060 8 GB (or another 8 GB card beside an integrated
+                     GPU): runs larp.exe on the NVIDIA GPU, as a Series S, stream budget 3500 MB
+                     unless options.ini sets one.
 
 options.ini          the frame-rate cap, the game's budget for streamed textures (lower it for a
                      card whose memory fills), audio, mouse and keyboard, and whether to wait for
