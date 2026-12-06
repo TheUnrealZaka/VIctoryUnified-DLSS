@@ -29,6 +29,23 @@ jobs:
       - name: Build
         run: cargo build --release --locked -p larp
 
+      # larp.exe exports D3D12SDKVersion 620 (apps/larp/src/agility.rs): without D3D12Core.dll of that
+      # version in bin\D3D12\ no device is made (0x887E0003). Microsoft's redistributable package, pinned
+      # by hash; both DLLs must carry Microsoft's signature.
+      - name: Agility SDK 1.620.2
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri https://www.nuget.org/api/v2/package/Microsoft.Direct3D.D3D12/1.620.2 -OutFile d3d12.zip
+          if ((Get-FileHash d3d12.zip -Algorithm SHA256).Hash -ne '70489669C2BBEAF318B62D72B0AC3E753D521387BFC848C9763791C4E920BFCC') { throw 'D3D12 package hash mismatch' }
+          Expand-Archive d3d12.zip d3d12-pkg
+          New-Item -ItemType Directory -Force D3D12 | Out-Null
+          foreach ($n in 'D3D12Core.dll', 'd3d12SDKLayers.dll') {
+            $f = "d3d12-pkg\build\native\bin\x64\$n"
+            $s = Get-AuthenticodeSignature $f
+            if ($s.Status -ne 'Valid' -or $s.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') { throw "$n is not signed by Microsoft" }
+            Copy-Item $f D3D12
+          }
+
       # PACKAGE-README.txt's layout: launchers at the root, the program and its scripts in bin\.
       - name: Pack
         shell: pwsh
@@ -38,6 +55,7 @@ jobs:
           $bin = New-Item -ItemType Directory -Force -Path "$name\bin"
           Copy-Item target\release\larp.exe $bin
           Copy-Item target\shader-replace $bin -Recurse
+          Copy-Item D3D12 $bin -Recurse
           Copy-Item package-bin\*.ps1 $bin
           foreach ($f in Get-ChildItem -File *.cmd, *.txt, options.ini, README.md, LICENSE -ErrorAction SilentlyContinue) { Copy-Item $f $dir }
           Compress-Archive -Path $dir -DestinationPath "$name.zip"
