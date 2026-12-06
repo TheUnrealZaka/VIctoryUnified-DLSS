@@ -1800,6 +1800,29 @@ pub(crate) fn before_resize() {
     p.wait();
 }
 
+/// A late pacer cannot show pictures at times already passed: generated
+/// pictures whose next one is also due are skipped, the title's own never
+/// (larp upstream ffa799bf, for our batches).
+fn superseded(next: u32, each: u32, from: Instant, step: Duration, now: Instant) -> u32 {
+    let mut skip = 0;
+    while next + skip < each && from + step * (next + skip + 1) <= now {
+        skip += 1;
+    }
+    skip
+}
+
+#[cfg(test)]
+#[test]
+fn late_pacer_skips_only_superseded_generated_pictures() {
+    let t = Instant::now();
+    let ms = |n| t + Duration::from_millis(n);
+    let step = Duration::from_millis(8);
+    assert_eq!(superseded(0, 2, t, step, ms(0)), 0);
+    assert_eq!(superseded(0, 2, t, step, ms(9)), 1);
+    assert_eq!(superseded(0, 2, t, step, ms(40)), 2);
+    assert_eq!(superseded(2, 2, t, step, ms(40)), 0);
+}
+
 /// What [`pacer`] does next.
 enum Next {
     /// Nothing waits: until a frame is queued.
@@ -1846,6 +1869,11 @@ fn pacer() {
                         if due > now {
                             Next::Until(due)
                         } else {
+                            let skipped = superseded(b.next, b.each, from, b.step, now);
+                            if skipped != 0 {
+                                DROPPED.fetch_add(u64::from(skipped), Relaxed);
+                            }
+                            b.next += skipped;
                             let shown = b.picture(b.next);
                             b.next += 1;
                             if b.next > b.each {
