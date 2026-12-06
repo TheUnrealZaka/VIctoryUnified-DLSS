@@ -24,5 +24,8 @@ if ($LASTEXITCODE -ne 0) {
         catch { Write-Host "not set: $($_.Exception.Message)" -ForegroundColor Yellow }
     }
 }
+# A stop of 2 s without a frame is reported in the log (which of our threads waits for what; at 6 s every
+# thread's stack, once a run), not only one of 20 s: driving on 8 GB freezes for 1-5 s. LARP_STALL_S set wins.
+if (-not $env:LARP_STALL_S) { $env:LARP_STALL_S = '2' }
 & (Join-Path $PSScriptRoot 'launch.ps1') -SeriesS -DefaultStreamBudget 2200 @args
 exit $LASTEXITCODE

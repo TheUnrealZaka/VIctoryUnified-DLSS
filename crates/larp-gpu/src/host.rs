@@ -12228,6 +12228,18 @@ impl Meter {
                  {dropped:.0} without a host pipeline ({making} being made), {indirect:.0} indirect executions",
                 making = crate::pipeline::making(),
             );
+            // GIMZZY: with each fps line, so a hitch on an 8 GB card shows whether the card's memory was
+            // over its budget and the system moved some to the PC's (the shared figure rises); the
+            // memory line of diagnostics builds (`copystat`) is not in release ones.
+            if let Some([budget, used, _, shared]) = host().and_then(|h| h.video_memory()) {
+                tracing::info!(
+                    "card memory: {} MB in use of the {} MB budget the system gives this process; {} MB of the PC's \
+                     memory shared with the card in use",
+                    used >> 20,
+                    budget >> 20,
+                    shared >> 20
+                );
+            }
             crate::cardzones::report();
             if let Some(report) = ON_EVERY_REPORT.get() {
                 report();
@@ -12762,7 +12774,7 @@ impl Host {
         let now = [own.Budget, own.CurrentUsage, shared.CurrentUsage];
         let last = [0, 1, 2].map(|i| LAST[i].swap(now[i], Ordering::Relaxed));
         if last[0] != 0 && last[0].abs_diff(own.Budget) >= (256u64 << 20) {
-            tracing::debug!(
+            tracing::info!(
                 "card memory: the system changed its budget from {} MB to {} MB (frame {}); at the last look {} MB of \
                  the card's and {} MB of the PC's shared memory were in use",
                 last[0] >> 20,

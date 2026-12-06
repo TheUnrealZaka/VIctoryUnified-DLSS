@@ -144,6 +144,8 @@ if (Test-Path $mfg) {
 $logs = Join-Path $home_ 'logs'
 New-Item -ItemType Directory -Force $env:LARP_CACHE_DIR, $env:LARP_DATA_DIR, $logs | Out-Null
 $log = Join-Path $logs 'play.log'
+# The last launch's log is kept as play.prev.log: a run's log was lost when the next launch (a precompile) wrote over it.
+if (Test-Path $log) { Move-Item -LiteralPath $log (Join-Path $logs 'play.prev.log') -Force }
 Set-Location $here
 $args_ = @('run', "`"$title`"", '--execute')
 if ($Precompile) { $args_ += '--precompile' }
