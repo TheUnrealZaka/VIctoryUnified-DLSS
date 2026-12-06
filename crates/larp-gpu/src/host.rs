@@ -12933,7 +12933,10 @@ impl Host {
                     size_of_val(&options) as u32,
                 )
             };
-            asked.is_ok() && options.GPUUploadHeapSupported.as_bool()
+            let supported = asked.is_ok() && options.GPUUploadHeapSupported.as_bool();
+            // From larp upstream 54064444: which way the run maps card memory, said once.
+            tracing::info!(supported, way = "GPU_UPLOAD", "card memory the CPU maps");
+            supported
         });
         if !supported {
             return None;

@@ -1191,8 +1191,16 @@ fn next() -> Arc<Pending> {
 /// 83,579 listed pipelines anew in 253 s.
 fn worker_count() -> usize {
     let logical = std::thread::available_parallelism().map_or(4, |n| n.get());
-    // Made while the title plays (no wait): half the processors at most 8, so its own threads keep theirs.
-    let workers = if waits() { (logical * 3 / 4).clamp(2, 24) } else { (logical / 2).clamp(2, 8) };
+    // Made while the title plays (no wait): a quarter of the processors, at most 4. An RTX 5060 laptop
+    // run (16 threads, 2026-12-06) dropped no draw for a missing pipeline while 8 workers ground a
+    // 12,000-pipeline prewarm backlog beside the title's own threads at ~16 fps.
+    // LARP_PIPELINE_WORKERS=n says it for the run (1-32).
+    let asked = std::env::var("LARP_PIPELINE_WORKERS").ok().and_then(|v| v.trim().parse::<usize>().ok());
+    let workers = match asked {
+        Some(n) => n.clamp(1, 32),
+        None if waits() => (logical * 3 / 4).clamp(2, 24),
+        None => (logical / 4).clamp(2, 4),
+    };
     tracing::info!(workers, "host pipeline workers: started");
     workers
 }
