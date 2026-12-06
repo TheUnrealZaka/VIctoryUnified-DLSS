@@ -9,7 +9,10 @@
 # -DefaultStreamBudget MB is used when options.ini leaves stream_budget at default (play-5060.cmd).
 # -Precompile (precompile-5060.cmd) makes every pipeline earlier runs listed, on every processor, with
 # the game held at its menu, writes the cache and ends before the world: shader_wait = full for the run.
-param([switch]$Intro, [switch]$SeriesS, [string]$Resolution, [switch]$ChooseCache, [string]$DefaultStreamBudget, [switch]$Precompile)
+# -DefaultTextureDetail 'TEXT' is written to the game's settings.ini while its texture_detail is still default
+# (F10 changes it later); -StallSeconds N reports in the log any stop of N s without a frame (play-5060.cmd).
+param([switch]$Intro, [switch]$SeriesS, [string]$Resolution, [switch]$ChooseCache, [string]$DefaultStreamBudget, [switch]$Precompile,
+      [string]$DefaultTextureDetail, [int]$StallSeconds)
 $ErrorActionPreference = 'Stop'
 $bin = $PSScriptRoot
 $here = Split-Path -Parent $bin
@@ -116,6 +119,19 @@ if ($opt['keyboard'] -eq 'on') { $env:LARP_KEYBOARD = '1' }
 if ($opt['mouse_sensitivity'] -ne 'default') { $env:LARP_MOUSE_SENS = $opt['mouse_sensitivity'] }
 if ($opt['shader_wait'] -eq 'skip' -and -not $Precompile) { $env:LARP_PIPELINE_WAIT = '0' }
 if ($Resolution) { $env:LARP_RESOLUTION = $Resolution }
+# Set here, after the LARP_* cleanup above: play-5060.ps1 setting LARP_STALL_S itself was cleared by it.
+if ($StallSeconds -gt 0) { $env:LARP_STALL_S = "$StallSeconds" }
+if ($DefaultTextureDetail) {
+    $set = Join-Path $env:LARP_DATA_DIR '7952987A\settings.ini'
+    if (Test-Path -LiteralPath $set) {
+        $text = [IO.File]::ReadAllText($set)
+        if ($text -match '(?m)^texture_detail\s*=\s*default\s*$') {
+            $text = $text -replace '(?m)^texture_detail\s*=\s*default(\s*)$', "texture_detail = $DefaultTextureDetail`$1"
+            [IO.File]::WriteAllText($set, $text, (New-Object Text.UTF8Encoding($false)))
+            Write-Host "texture detail: set to $DefaultTextureDetail for this card (F10 changes it)"
+        }
+    }
+}
 $env:LARP_DLSS_PATH = Join-Path $bin 'dlss'
 $env:LARP_FSR_PATH = Join-Path $bin 'fsr'
 # MFG Unlocker (someone else's mod, not included): used if you put it at bin\mfg\MFGUnlocker.dll.
@@ -143,9 +159,10 @@ if (Test-Path $mfg) {
 
 $logs = Join-Path $home_ 'logs'
 New-Item -ItemType Directory -Force $env:LARP_CACHE_DIR, $env:LARP_DATA_DIR, $logs | Out-Null
-$log = Join-Path $logs 'play.log'
-# The last launch's log is kept as play.prev.log: a run's log was lost when the next launch (a precompile) wrote over it.
-if (Test-Path $log) { Move-Item -LiteralPath $log (Join-Path $logs 'play.prev.log') -Force }
+# Each launch writes a log of its own, play-<date>-<time>.log (the newest 10 kept), copied to play.log at the end:
+# a single play.log lost a driving run's log on 2026-12-06.
+$log = Join-Path $logs "play-$(Get-Date -Format 'yyyyMMdd-HHmmss').log"
+Get-ChildItem -LiteralPath $logs -Filter 'play-*.log' | Sort-Object Name -Descending | Select-Object -Skip 9 | Remove-Item -Force
 Set-Location $here
 $args_ = @('run', "`"$title`"", '--execute')
 if ($Precompile) { $args_ += '--precompile' }
@@ -163,5 +180,6 @@ $null = $p.Handle
 $p.WaitForExit()
 Get-Content "$log.err" | Add-Content $log
 Remove-Item -LiteralPath "$log.err"
+Copy-Item -LiteralPath $log (Join-Path $logs 'play.log') -Force
 Write-Host "exit $($p.ExitCode)"
 exit $p.ExitCode

@@ -25,7 +25,10 @@ if ($LASTEXITCODE -ne 0) {
     }
 }
 # A stop of 2 s without a frame is reported in the log (which of our threads waits for what; at 6 s every
-# thread's stack, once a run), not only one of 20 s: driving on 8 GB freezes for 1-5 s. LARP_STALL_S set wins.
-if (-not $env:LARP_STALL_S) { $env:LARP_STALL_S = '2' }
-& (Join-Path $PSScriptRoot 'launch.ps1') -SeriesS -DefaultStreamBudget 2200 @args
+# thread's stack, once a run), not only one of 20 s: driving on 8 GB freezes for 1-5 s.
+# Texture detail one level down while the game's setting is still default: a 2026-12-06 drive froze more and
+# more and the game stopped itself after 8 min with its 2200 MB streaming pool full ("TileHeap: used (2199Mb)
+# - total (2200Mb)", 884 requests waiting); a level down takes about three quarters off the nearest textures'
+# memory, where a larger pool would not fit the card. F10 (Picture, Texture detail) changes it.
+& (Join-Path $PSScriptRoot 'launch.ps1') -SeriesS -DefaultStreamBudget 2200 -DefaultTextureDetail '1 level down' -StallSeconds 2 @args
 exit $LASTEXITCODE
