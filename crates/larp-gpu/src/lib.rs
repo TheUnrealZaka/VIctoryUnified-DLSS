@@ -74,6 +74,8 @@ pub mod cardzones;
 mod fillclose;
 mod formatviews;
 mod halves;
+#[cfg(windows)]
+pub mod shell; // the game's name and logos from its manifest, for the window
 mod host;
 mod indirect;
 pub mod list;

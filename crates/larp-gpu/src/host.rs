@@ -12257,13 +12257,10 @@ impl Meter {
             self.caption = Some(buffer);
         }
         let Some(caption) = &self.caption else { return };
-        // GIMZZY: the title's own caption gives way to ours; the figures stay.
-        let _ = caption;
-        // Fork prefix in front of GIMZZY's credit, which COPYRIGHT-GIMZZY.txt
-        // (GPL-3.0 7(b)) requires in the title, marked as modified.
-        let text = format!(
-            "VIctoryUnified-DLSS | modified Larp, Gimzzy | {fps:.0} fps {ms:.1} ms/frame {draws:.0} draws/frame"
-        );
+        // "Scarlett | <game> | modified Larp, Gimzzy | F FPS | M ms | D draws": the game's name
+        // from its manifest (shell.rs), GIMZZY's credit kept as COPYRIGHT-GIMZZY.txt requires.
+        let text = crate::shell::caption_for(caption, fps, draws);
+        let _ = ms;
         let mut text: Vec<u16> = text.encode_utf16().collect();
         text.push(0);
         // Setting the text waits for the window's thread (a title thread,
@@ -12526,6 +12523,8 @@ impl Host {
             Some(hwnd) => hwnd,
             None => window(width, height)?,
         };
+        // The game's logos as the window's icons, on a thread of their own (a failure leaves the window's own).
+        crate::shell::set_icons(hwnd);
         self.log_video_memory("right before the swap chain is made");
         // SAFETY: plain object creation for our window.
         unsafe {
