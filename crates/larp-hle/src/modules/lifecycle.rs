@@ -227,6 +227,15 @@ extern "system" fn window_proc(
         unsafe { wm::SetCursor(std::ptr::null_mut()) };
         return 1;
     }
+    // Pad play (keyboard = off, no LARP_KEYBOARD=1): the title gets no key,
+    // character, raw-input or mouse message. It took those as "a keyboard is
+    // in use" and switched its prompts to keys (Enter in place of A). The
+    // stand-in pad and F2/F9/F10 read keys with GetAsyncKeyState, and
+    // Alt+Enter is handled above, so they work as before.
+    if !super::mouselook::enabled() && keys_or_mouse(message) {
+        // SAFETY: the system's default handling of a message of this window.
+        return unsafe { wm::DefWindowProcW(hwnd, message, wparam, lparam) };
+    }
     // SAFETY: the procedure `hook` stored, called the way the system would.
     unsafe {
         let title = wm::GetPropW(hwnd, TITLE_PROC);
@@ -236,6 +245,14 @@ extern "system" fn window_proc(
         let title = std::mem::transmute::<*mut c_void, wm::WNDPROC>(title);
         wm::CallWindowProcW(title, hwnd, message, wparam, lparam)
     }
+}
+
+/// Whether `message` is a key, character, raw-input or mouse message
+/// (`WM_INPUT`, `WM_KEYFIRST` to `WM_KEYLAST`, `WM_MOUSEFIRST` to `WM_MOUSELAST`).
+fn keys_or_mouse(message: u32) -> bool {
+    message == wm::WM_INPUT
+        || (wm::WM_KEYFIRST..=wm::WM_KEYLAST).contains(&message)
+        || (wm::WM_MOUSEFIRST..=wm::WM_MOUSELAST).contains(&message)
 }
 
 /// Suspends the title as the console does when it ends it, runs `then`
