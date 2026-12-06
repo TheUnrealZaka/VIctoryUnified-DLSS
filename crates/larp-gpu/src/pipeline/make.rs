@@ -323,7 +323,7 @@ pub(crate) fn ready(p: &Arc<Pending>) -> Option<&HostPipeline> {
     }
     if p.made.get().is_none() {
         start(p, REQUESTED);
-        if IN_PLAY.load(Ordering::Relaxed) && skips_in_play() {
+        if IN_PLAY.load(Ordering::Relaxed) && skips_in_play() && !p.warmed.load(Ordering::Relaxed) && !p.lasting() {
             // Left out until a worker has made it ([`IN_PLAY`]).
         } else if waits_for_all() {
             wait_for(p, frame);
@@ -940,9 +940,16 @@ const HOLD_EMPTY: Duration = Duration::from_secs(3);
 /// the title's thread: a 41-minute RTX 5060 drive (2026-12-06) froze 30 times for
 /// about 2 s, each a title thread in `make_here` for a pipeline new to the cache,
 /// with the watchdog fed and every pipeline waited for ([`waits_for_all`]). A worker
-/// writes its blob and the list as before, so the next run loads it. What is left
-/// out can show for a frame or two the first time; a dispatch whose result lasts
-/// (hair, the sky's caches) may stay wrong until it runs again.
+/// writes its blob and the list as before, so the next run loads it.
+///
+/// Only a graphics pipeline new to this run is left out: one made at the start
+/// and released ([`Pending::warmed`]) is loaded from its blob on the waiting
+/// thread (milliseconds), and one whose loss lasts ([`Pending::lasting`]: compute,
+/// the decoration bake) is waited for as before. The first build (51602dbf) left
+/// them all out: in play from the menu on, the world's load dropped up to 3,443
+/// draws and dispatches a frame while released pipelines were loaded again, and
+/// the sky came out blown white and shadows black for the whole run (the title
+/// builds its exposure and tone-mapping state once and carries it).
 /// `LARP_PIPELINE_IN_PLAY=wait` (options.ini `shader_wait_in_play = wait`) keeps
 /// the waits.
 static IN_PLAY: AtomicBool = AtomicBool::new(false);
