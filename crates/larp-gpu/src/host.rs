@@ -12254,7 +12254,11 @@ impl Meter {
         let Some(caption) = &self.caption else { return };
         // GIMZZY: the title's own caption gives way to ours; the figures stay.
         let _ = caption;
-        let text = format!("Americas | Larp, Gimzzy | {fps:.0} fps {ms:.1} ms/frame {draws:.0} draws/frame");
+        // Fork prefix in front of GIMZZY's credit, which COPYRIGHT-GIMZZY.txt
+        // (GPL-3.0 7(b)) requires in the title, marked as modified.
+        let text = format!(
+            "VIctoryUnified-DLSS | modified Larp, Gimzzy | {fps:.0} fps {ms:.1} ms/frame {draws:.0} draws/frame"
+        );
         let mut text: Vec<u16> = text.encode_utf16().collect();
         text.push(0);
         // Setting the text waits for the window's thread (a title thread,

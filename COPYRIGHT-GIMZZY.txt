@@ -11,6 +11,10 @@ contributors (see README.md in the source). Parts are ported from Darner
 Modified 2026-12-05: audio, 1440p, water and shadows fixes, Streamline frame
 generation, MFG Unlocker loading and switch, fullscreen setting, window title, keyboard layout and drive mode.
 
+Modified again 2026-12-06 by TheUnrealZaka for VIctoryUnified-DLSS (this is a modified version
+of the GIMZZY build): no ultrawide download, per-monitor DPI awareness, an RTX 5060 8 GB launcher,
+controller prompts in pad play, and the fork's name in front of GIMZZY's in the window title.
+
 Additional term under section 7(b) of the GNU General Public License, for the
 material added by GIMZZY only: copies and modified versions must preserve the
 author attribution "GIMZZY" in that material and in the notices it displays
