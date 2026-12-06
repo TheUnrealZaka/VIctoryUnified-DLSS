@@ -945,6 +945,12 @@ pub fn holding_input() -> bool {
     make::holding_input()
 }
 
+/// `larp run --precompile`: make the listed pipelines, write the cache and
+/// end before the world starts (`make::precompile_only`).
+pub fn precompile_only() {
+    make::precompile_only();
+}
+
 /// Holds the calling title thread until every queued pipeline is made
 /// (`make::wait_until_all_made`).
 pub fn wait_until_all_made() {

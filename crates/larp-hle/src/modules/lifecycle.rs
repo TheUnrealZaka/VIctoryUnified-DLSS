@@ -285,8 +285,12 @@ extern "system" fn window_proc(
     lparam: LPARAM,
 ) -> LRESULT {
     // A user close (close button, Alt+F4, window or taskbar menu); a
-    // console title never sees one, nor a WM_CLOSE from it.
-    if message == wm::WM_SYSCOMMAND && wparam & 0xFFF0 == wm::SC_CLOSE as usize {
+    // console title never sees one, nor a WM_CLOSE from it. A WM_CLOSE sent
+    // straight to the window (another program's close, .NET's
+    // `CloseMainWindow`) is one too: the title's own procedure ignored it, and
+    // a 2026-12-06 run went on drawing for 60 s until it was killed, its
+    // pipeline cache not written.
+    if (message == wm::WM_SYSCOMMAND && wparam & 0xFFF0 == wm::SC_CLOSE as usize) || message == wm::WM_CLOSE {
         end_title("window closed", Box::new(|| {}));
         return 0;
     }

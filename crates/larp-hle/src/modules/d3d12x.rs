@@ -59,6 +59,11 @@ pub fn feed_watchdog_at(at: usize) {
     larp_gpu::pipeline::feed_watchdog_at(at);
 }
 
+/// `larp run --precompile` (`larp_gpu::pipeline::precompile_only`).
+pub fn precompile_only() {
+    larp_gpu::pipeline::precompile_only();
+}
+
 pub(crate) fn module() -> HleModule {
     HleModule {
         name: "d3d12x",

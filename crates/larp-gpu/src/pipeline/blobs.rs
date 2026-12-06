@@ -678,8 +678,14 @@ pub(crate) fn save_soon() {
 /// At the end (`end_title`): waits up to 2 s for the
 /// writer's queue to be written, then says the counts.
 pub(crate) fn end() {
+    end_within(Duration::from_secs(2));
+}
+
+/// [`end`], waiting up to `limit` (a precompile run ends with thousands
+/// just made, and waits for all of them).
+pub(crate) fn end_within(limit: Duration) {
     let began = Instant::now();
-    while COUNTS.queue.load(Relaxed) > 0 && began.elapsed() < Duration::from_secs(2) {
+    while COUNTS.queue.load(Relaxed) > 0 && began.elapsed() < limit {
         std::thread::sleep(Duration::from_millis(10));
     }
     say("the end");

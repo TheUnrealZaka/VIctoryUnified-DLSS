@@ -104,6 +104,12 @@ enum Command {
         /// Actually start the title. Without it, stop after binding.
         #[arg(long)]
         execute: bool,
+        /// Start the title only to make every pipeline the earlier runs'
+        /// list names, on every processor, held at its menu; then write the
+        /// pipeline cache and end before the world starts. Implies
+        /// --execute and waiting for pipelines (`shader_wait = full`).
+        #[arg(long)]
+        precompile: bool,
         /// The console model the title sees (device type, memory).
         #[arg(long, value_enum, default_value_t = Console::SeriesX)]
         console: Console,
@@ -188,11 +194,17 @@ fn main() -> Result<()> {
             unimplemented,
             strict,
             execute,
+            precompile,
             console,
             stream_budget,
             card_budget,
             title_args,
-        } => run::run(&exe, unimplemented, strict, execute, console, stream_budget, card_budget, &title_args),
+        } => {
+            if precompile {
+                larp_hle::modules::d3d12x::precompile_only();
+            }
+            run::run(&exe, unimplemented, strict, execute || precompile, console, stream_budget, card_budget, &title_args)
+        }
         Command::Config => show_config(),
     }
 }

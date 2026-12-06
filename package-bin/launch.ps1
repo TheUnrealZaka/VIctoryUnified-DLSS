@@ -7,7 +7,9 @@
 # game's saves and settings, and the log stay there too: cache\, data\, logs\play.log (written anew at
 # each launch).
 # -DefaultStreamBudget MB is used when options.ini leaves stream_budget at default (play-5060.cmd).
-param([switch]$Intro, [switch]$SeriesS, [string]$Resolution, [switch]$ChooseCache, [string]$DefaultStreamBudget)
+# -Precompile (precompile-5060.cmd) makes every pipeline earlier runs listed, on every processor, with
+# the game held at its menu, writes the cache and ends before the world: shader_wait = full for the run.
+param([switch]$Intro, [switch]$SeriesS, [string]$Resolution, [switch]$ChooseCache, [string]$DefaultStreamBudget, [switch]$Precompile)
 $ErrorActionPreference = 'Stop'
 $bin = $PSScriptRoot
 $here = Split-Path -Parent $bin
@@ -112,7 +114,7 @@ if ($opt['audio_gain'] -ne 'default') { $env:LARP_DSP_GAIN = $opt['audio_gain'] 
 if ($opt['recording_threads'] -ne 'default') { $env:LARP_SUBRENDER_WORKERS = $opt['recording_threads'] }
 if ($opt['keyboard'] -eq 'on') { $env:LARP_KEYBOARD = '1' }
 if ($opt['mouse_sensitivity'] -ne 'default') { $env:LARP_MOUSE_SENS = $opt['mouse_sensitivity'] }
-if ($opt['shader_wait'] -eq 'skip') { $env:LARP_PIPELINE_WAIT = '0' }
+if ($opt['shader_wait'] -eq 'skip' -and -not $Precompile) { $env:LARP_PIPELINE_WAIT = '0' }
 if ($Resolution) { $env:LARP_RESOLUTION = $Resolution }
 $env:LARP_DLSS_PATH = Join-Path $bin 'dlss'
 $env:LARP_FSR_PATH = Join-Path $bin 'fsr'
@@ -144,6 +146,7 @@ New-Item -ItemType Directory -Force $env:LARP_CACHE_DIR, $env:LARP_DATA_DIR, $lo
 $log = Join-Path $logs 'play.log'
 Set-Location $here
 $args_ = @('run', "`"$title`"", '--execute')
+if ($Precompile) { $args_ += '--precompile' }
 if ($SeriesS) { $args_ += @('--console', 'series-s') }
 if ($opt['stream_budget'] -ne 'default') { $args_ += @('--stream-budget', $opt['stream_budget']) }
 $args_ += '--'

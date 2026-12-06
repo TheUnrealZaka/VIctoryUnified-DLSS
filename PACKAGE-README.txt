@@ -11,6 +11,10 @@ larp, GIMZZY build, for GTA VI, Xbox Series files.
                      GPU): runs larp.exe on the NVIDIA GPU, offers the NVIDIA driver setting until it
                      is set, and starts a Series S with a 2200 MB stream budget unless options.ini
                      sets one.
+   precompile-5060.cmd  run once before play-5060.cmd (after an update or a new cache): makes
+                     every shader pipeline earlier runs used, with the game held at its menu, saves
+                     the cache and closes by itself. Play then has no compiling in the world.
+                     The first run ever has no list yet: play once, then precompile.
 
 options.ini          the frame-rate cap, the game's budget for streamed textures (lower it for a
                      card whose memory fills), audio, mouse and keyboard, and whether to wait for

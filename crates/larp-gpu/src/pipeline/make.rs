@@ -874,7 +874,35 @@ fn listed() {
 /// they are made while it plays).
 fn waits() -> bool {
     static WAITS: OnceLock<bool> = OnceLock::new();
-    *WAITS.get_or_init(|| std::env::var_os("LARP_PIPELINE_WAIT").is_none_or(|v| v != "0"))
+    *WAITS.get_or_init(|| precompiling() || std::env::var_os("LARP_PIPELINE_WAIT").is_none_or(|v| v != "0"))
+}
+
+/// GIMZZY: `larp run --precompile`: the title waits ([`waits`]) and is held at its
+/// menu while every processor makes the listed pipelines; when the hold ends
+/// ([`progress`]) the cache is written and the process ends, before the
+/// world starts. Set before the title starts.
+static PRECOMPILE: AtomicBool = AtomicBool::new(false);
+
+pub(crate) fn precompile_only() {
+    PRECOMPILE.store(true, Ordering::Relaxed);
+}
+
+fn precompiling() -> bool {
+    PRECOMPILE.load(Ordering::Relaxed)
+}
+
+/// The end of a precompile run: every blob still queued is written (not
+/// the 2 s of a normal end), the list of creations saved, and the process ends.
+fn precompiled(made: u64) -> ! {
+    tracing::info!(made, "pipelines: precompile done, writing the cache and ending");
+    super::blobs::end_within(Duration::from_secs(300));
+    super::blobs::save_created();
+    // SAFETY: ends this process, as `lifecycle::end` does after its own save.
+    unsafe {
+        use windows::Win32::System::Threading::{GetCurrentProcess, TerminateProcess};
+        let _ = TerminateProcess(GetCurrentProcess(), 0);
+    }
+    unreachable!("TerminateProcess of this process returned")
 }
 
 /// GIMZZY: with at most this many left and none finished for [`STUCK_AFTER`], the
@@ -997,6 +1025,9 @@ fn progress() {
                     );
                 }
                 if !HOLD.load(Ordering::Relaxed) {
+                    if precompiling() {
+                        precompiled(FINISHED.load(Ordering::Relaxed));
+                    }
                     batch_from = FINISHED.load(Ordering::Relaxed);
                     if shown.take().is_some() {
                         crate::overlay::hide_top();
