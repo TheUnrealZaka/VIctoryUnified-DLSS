@@ -1191,7 +1191,8 @@ fn next() -> Arc<Pending> {
 /// 83,579 listed pipelines anew in 253 s.
 fn worker_count() -> usize {
     let logical = std::thread::available_parallelism().map_or(4, |n| n.get());
-    let workers = (logical * 3 / 4).clamp(2, 24);
+    // Made while the title plays (no wait): half the processors at most 8, so its own threads keep theirs.
+    let workers = if waits() { (logical * 3 / 4).clamp(2, 24) } else { (logical / 2).clamp(2, 8) };
     tracing::info!(workers, "host pipeline workers: started");
     workers
 }

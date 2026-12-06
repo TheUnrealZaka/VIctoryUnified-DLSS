@@ -60,7 +60,7 @@ if (-not (Test-Path $title)) { throw "no game at ${title}: run configure.cmd aga
 
 # options.ini: `key = value` lines, `;` starts a comment. A key left out keeps the value below.
 $ini = Join-Path $here 'options.ini'
-$opt = @{ frame_rate = '60'; stream_budget = 'default'; recording_threads = 'default'; audio_reverb = 'on'; audio_gain = 'default'; keyboard = 'on'; mouse_sensitivity = 'default'; shader_wait = 'full' }
+$opt = @{ frame_rate = '60'; stream_budget = 'default'; recording_threads = 'default'; audio_reverb = 'on'; audio_gain = 'default'; keyboard = 'on'; mouse_sensitivity = 'default'; shader_wait = 'skip' }
 if (Test-Path $ini) {
     foreach ($line in Get-Content $ini) {
         $t = ($line -replace '[;#].*$', '').Trim()
