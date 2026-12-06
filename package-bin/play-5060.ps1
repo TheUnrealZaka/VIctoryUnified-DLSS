@@ -1,4 +1,4 @@
-# For a hybrid-graphics laptop with an RTX 5060 8 GB (play-5060.cmd). Makes Windows run larp.exe on the
+﻿# For a hybrid-graphics laptop with an RTX 5060 8 GB (play-5060.cmd). Makes Windows run larp.exe on the
 # high-performance GPU (without it the integrated GPU is used and the game crawls at a few frames a second),
 # checks the NVIDIA driver setting larp needs on 8 GB cards, then starts the game as a Series S with a
 # 2200 MB stream budget, so it stays inside 8 GB of video memory (upstream larp's docs/faq.md: 8 GB cards
@@ -30,5 +30,5 @@ if ($LASTEXITCODE -ne 0) {
 # more and the game stopped itself after 8 min with its 2200 MB streaming pool full ("TileHeap: used (2199Mb)
 # - total (2200Mb)", 884 requests waiting); a level down takes about three quarters off the nearest textures'
 # memory, where a larger pool would not fit the card. F10 (Picture, Texture detail) changes it.
-& (Join-Path $PSScriptRoot 'launch.ps1') -SeriesS -DefaultStreamBudget 2200 -DefaultTextureDetail '1 level down' -StallSeconds 2 @args
+& (Join-Path $PSScriptRoot 'launch.ps1') -Intro -SeriesS -DefaultStreamBudget 2200 -DefaultTextureDetail '1 level down' -StallSeconds 2 @args
 exit $LASTEXITCODE

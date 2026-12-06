@@ -323,7 +323,9 @@ pub(crate) fn ready(p: &Arc<Pending>) -> Option<&HostPipeline> {
     }
     if p.made.get().is_none() {
         start(p, REQUESTED);
-        if waits_for_all() {
+        if IN_PLAY.load(Ordering::Relaxed) && skips_in_play() {
+            // Left out until a worker has made it ([`IN_PLAY`]).
+        } else if waits_for_all() {
             wait_for(p, frame);
         } else {
             wait(p, frame);
@@ -931,6 +933,25 @@ pub fn holding_input() -> bool {
 
 const HOLD_EMPTY: Duration = Duration::from_secs(3);
 
+/// GIMZZY: whether the title plays: the listed pipelines are queued, the hold (if
+/// any) is over and the queue has been empty for [`HOLD_EMPTY`] ([`progress`]).
+/// From then a pipeline a draw or dispatch finds missing ([`ready`]) is asked of
+/// the workers and the draw or dispatch is left out until it is made, not made on
+/// the title's thread: a 41-minute RTX 5060 drive (2026-12-06) froze 30 times for
+/// about 2 s, each a title thread in `make_here` for a pipeline new to the cache,
+/// with the watchdog fed and every pipeline waited for ([`waits_for_all`]). A worker
+/// writes its blob and the list as before, so the next run loads it. What is left
+/// out can show for a frame or two the first time; a dispatch whose result lasts
+/// (hair, the sky's caches) may stay wrong until it runs again.
+/// `LARP_PIPELINE_IN_PLAY=wait` (options.ini `shader_wait_in_play = wait`) keeps
+/// the waits.
+static IN_PLAY: AtomicBool = AtomicBool::new(false);
+
+fn skips_in_play() -> bool {
+    static SKIPS: OnceLock<bool> = OnceLock::new();
+    *SKIPS.get_or_init(|| std::env::var_os("LARP_PIPELINE_IN_PLAY").is_none_or(|v| v != "wait"))
+}
+
 /// Whether the title stands in [`wait_until_all_made`] (its watchdog is
 /// fed meanwhile, [`feeder`]).
 static AT_PHASES: AtomicBool = AtomicBool::new(false);
@@ -1022,6 +1043,18 @@ fn progress() {
                         skipped_with_blob = super::blobs::PASSED_OVER.load(Ordering::Relaxed),
                         created_without_blob = super::blobs::MADE.load(Ordering::Relaxed),
                         "pipelines: every queued one is made, the title gets its input"
+                    );
+                }
+                if !HOLD.load(Ordering::Relaxed)
+                    && LISTED_QUEUED.load(Ordering::Relaxed)
+                    && since.elapsed() >= HOLD_EMPTY
+                    && !IN_PLAY.swap(true, Ordering::Relaxed)
+                {
+                    tracing::info!(
+                        made,
+                        left_out = skips_in_play(),
+                        "pipelines: the title plays; one missing from now on is made by a worker, its draws and \
+                         dispatches left out meanwhile (left_out=false: waited for, LARP_PIPELINE_IN_PLAY=wait)"
                     );
                 }
                 if !HOLD.load(Ordering::Relaxed) {

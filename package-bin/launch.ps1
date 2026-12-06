@@ -65,7 +65,7 @@ if (-not (Test-Path $title)) { throw "no game at ${title}: run configure.cmd aga
 
 # options.ini: `key = value` lines, `;` starts a comment. A key left out keeps the value below.
 $ini = Join-Path $here 'options.ini'
-$opt = @{ frame_rate = '60'; stream_budget = 'default'; recording_threads = 'default'; audio_reverb = 'on'; audio_gain = 'default'; keyboard = 'on'; mouse_sensitivity = 'default'; shader_wait = 'skip' }
+$opt = @{ frame_rate = '60'; stream_budget = 'default'; recording_threads = 'default'; audio_reverb = 'on'; audio_gain = 'default'; keyboard = 'on'; mouse_sensitivity = 'default'; shader_wait = 'skip'; shader_wait_in_play = 'skip' }
 if (Test-Path $ini) {
     foreach ($line in Get-Content $ini) {
         $t = ($line -replace '[;#].*$', '').Trim()
@@ -94,6 +94,7 @@ if ($opt['keyboard'] -notin 'on', 'off') { throw "${ini}: keyboard is on or off,
 if ($opt['mouse_sensitivity'] -notmatch '^(default|0\.[0-9]{1,6})$') { throw "${ini}: mouse_sensitivity is default or a number as 0.0015, not $($opt['mouse_sensitivity'])" }
 
 if ($opt['shader_wait'] -notin 'full', 'skip') { throw "${ini}: shader_wait is full or skip, not $($opt['shader_wait'])" }
+if ($opt['shader_wait_in_play'] -notin 'wait', 'skip') { throw "${ini}: shader_wait_in_play is wait or skip, not $($opt['shader_wait_in_play'])" }
 
 # Only these switches: none taken over from the shell this is started in.
 Get-ChildItem env:LARP_* | ForEach-Object { Remove-Item "env:$($_.Name)" }
@@ -118,6 +119,7 @@ if ($opt['recording_threads'] -ne 'default') { $env:LARP_SUBRENDER_WORKERS = $op
 if ($opt['keyboard'] -eq 'on') { $env:LARP_KEYBOARD = '1' }
 if ($opt['mouse_sensitivity'] -ne 'default') { $env:LARP_MOUSE_SENS = $opt['mouse_sensitivity'] }
 if ($opt['shader_wait'] -eq 'skip' -and -not $Precompile) { $env:LARP_PIPELINE_WAIT = '0' }
+if ($opt['shader_wait_in_play'] -eq 'wait') { $env:LARP_PIPELINE_IN_PLAY = 'wait' }
 if ($Resolution) { $env:LARP_RESOLUTION = $Resolution }
 # Set here, after the LARP_* cleanup above: play-5060.ps1 setting LARP_STALL_S itself was cleared by it.
 if ($StallSeconds -gt 0) { $env:LARP_STALL_S = "$StallSeconds" }
