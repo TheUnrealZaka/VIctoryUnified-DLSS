@@ -31,6 +31,10 @@ if (-not (Test-Path -LiteralPath $home_) -and (Test-Path -LiteralPath $oldHome))
 # cache-dir.txt in $home_; change-cache.cmd asks again.
 $pick = Join-Path $home_ 'cache-dir.txt'
 $local = Join-Path $here 'cache'
+# Played from the source tree (.larp-root): larp refuses a cache inside it (larp-core policy.rs, Rule #1).
+if (Test-Path -LiteralPath (Join-Path $here '.larp-root')) {
+    $local = Join-Path $env:LOCALAPPDATA 'TheUnrealZaka\VIctoryUnified-DLSS\cache'
+}
 $cache = $null
 if (-not $ChooseCache -and (Test-Path -LiteralPath $pick)) {
     $saved = "$(Get-Content -LiteralPath $pick -Encoding UTF8 -TotalCount 1)".Trim()

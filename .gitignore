@@ -11,7 +11,7 @@
 /target/
 /tests/fixtures/*/target/
 
-# Playing from the repository's root (tools\deploy-smoke.ps1 fills bin\; cache\ is ignored below)
+# Playing from the repository's root (tools\deploy-smoke.ps1 fills bin\; the shader cache is in %LOCALAPPDATA%)
 /bin/
 /game-dir.txt
 /nvidia-profile-backup.txt
