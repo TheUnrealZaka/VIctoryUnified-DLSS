@@ -34,8 +34,8 @@ if ($WhatIf) { return }
 
 # The NVIDIA driver setting for larp.exe (nvidia-profile.cmd): asked about once, on a PC with the
 # NVIDIA driver. It changes a driver setting and needs administrator rights, so it asks first.
-# Delete %APPDATA%\GimzzyLarp\nvidia-asked.txt to be asked again, or run nvidia-profile.cmd.
-$asked = Join-Path $env:APPDATA 'GimzzyLarp\nvidia-asked.txt'
+# Delete %APPDATA%\TheUnrealZaka\VIctoryUnified-DLSS\nvidia-asked.txt to be asked again, or run nvidia-profile.cmd.
+$asked = Join-Path $env:APPDATA 'TheUnrealZaka\VIctoryUnified-DLSS\nvidia-asked.txt'
 if ((Test-Path (Join-Path $env:SystemRoot 'System32\nvapi64.dll')) -and -not (Test-Path $asked)) {
     Write-Host ""
     Write-Host "NEEDED TO FIX CRASHES!!" -ForegroundColor Red

@@ -27,8 +27,9 @@ Reflex, kept for the next launch. F2 frees the mouse pointer.
 Plays with a controller or mouse and keyboard (keys in KEYBOARD.txt, Caps Lock for driving).
 
 What runs write: the shader cache where you chose (made during the first runs, so the first
-loads are slow); saves, settings and logs in %APPDATA%\GimzzyLarp. To hand on a problem:
-%APPDATA%\GimzzyLarp\logs\play.log. bin\ is the program.
+loads are slow); saves, settings and logs in %APPDATA%\TheUnrealZaka\VIctoryUnified-DLSS (moved
+there from %APPDATA%\GimzzyLarp once). To hand on a problem:
+%APPDATA%\TheUnrealZaka\VIctoryUnified-DLSS\logs\play.log. bin\ is the program.
 
 To update: unpack the new package into a new folder and move game-dir.txt (and cache\, if you kept
 it in the game folder) over; saves stay in %APPDATA%; options.ini comes with the package, so set

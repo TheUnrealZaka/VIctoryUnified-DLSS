@@ -17,9 +17,19 @@ $ErrorActionPreference = 'Stop'
 $bin = $PSScriptRoot
 $here = Split-Path -Parent $bin
 
+# Saves, settings, logs and the cache choice live in %APPDATA%\TheUnrealZaka\VIctoryUnified-DLSS.
+# Before 2026-12-07 that was %APPDATA%\GimzzyLarp: it is moved there once.
+$home_ = Join-Path $env:APPDATA 'TheUnrealZaka\VIctoryUnified-DLSS'
+$oldHome = Join-Path $env:APPDATA 'GimzzyLarp'
+if (-not (Test-Path -LiteralPath $home_) -and (Test-Path -LiteralPath $oldHome)) {
+    New-Item -ItemType Directory -Force (Split-Path -Parent $home_) | Out-Null
+    Move-Item -LiteralPath $oldHome -Destination $home_
+    Write-Host "saves, settings and logs: moved from $oldHome to $home_"
+}
+
 # GIMZZY: where the shader cache goes. Asked before it is first built, and kept in
-# %APPDATA%\GimzzyLarp\cache-dir.txt; change-cache.cmd asks again.
-$pick = Join-Path $env:APPDATA 'GimzzyLarp\cache-dir.txt'
+# cache-dir.txt in $home_; change-cache.cmd asks again.
+$pick = Join-Path $home_ 'cache-dir.txt'
 $local = Join-Path $here 'cache'
 $cache = $null
 if (-not $ChooseCache -and (Test-Path -LiteralPath $pick)) {
@@ -41,7 +51,7 @@ if (-not $cache) {
             $ok = $to -eq '' -or ($to -match '^[A-Za-z]:\\' -and (Test-Path -LiteralPath $to.Substring(0, 3)))
             if (-not $ok) { Write-Host 'Type a full path on a drive that exists.' }
         } until ($ok)
-        if ($to) { $cache = Join-Path $to 'GimzzyLarpCache' }
+        if ($to) { $cache = Join-Path $to 'VIctoryUnified-DLSS-Cache' }
     }
     if (-not $cache) { $cache = $local }
     # A cache built here before goes along, into an empty folder only.
@@ -99,9 +109,8 @@ if ($opt['shader_wait_in_play'] -notin 'wait', 'skip') { throw "${ini}: shader_w
 # Only these switches: none taken over from the shell this is started in.
 Get-ChildItem env:LARP_* | ForEach-Object { Remove-Item "env:$($_.Name)" }
 $env:LARP_CACHE_DIR = $cache
-# GIMZZY: saves, settings and logs live in %APPDATA%\GimzzyLarp. A data folder from an earlier
+# GIMZZY: saves, settings and logs live in $home_. A data folder from an earlier
 # version beside this script's folder is copied there the first time, and left where it is.
-$home_ = Join-Path $env:APPDATA 'GimzzyLarp'
 $env:LARP_DATA_DIR = Join-Path $home_ 'data'
 $oldData = Join-Path $here 'data'
 if (-not (Test-Path $env:LARP_DATA_DIR) -and (Test-Path $oldData)) {

@@ -11,6 +11,11 @@
 /target/
 /tests/fixtures/*/target/
 
+# Playing from the repository's root (tools\deploy-smoke.ps1 fills bin\; cache\ is ignored below)
+/bin/
+/game-dir.txt
+/nvidia-profile-backup.txt
+
 # Local configuration (contains paths to YOUR files)
 /victory.toml
 # What scripts\play-foxhound.exe is given when started with no arguments (Steam's "Play")
