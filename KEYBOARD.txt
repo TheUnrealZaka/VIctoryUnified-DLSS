@@ -14,9 +14,13 @@ Look behind          C or middle click
 Interact             E
 Camera view          V
 Walk                 hold G
-Phone / d-pad        arrows
+Phone / d-pad        arrows (mouse wheel: d-pad up / down)
 Pause                Esc
 Menus                Enter (ok), Backspace (back)
+
+MENUS, MAP, TITLE SCREEN (no camera): the game has no mouse pointer of its own, so the
+mouse moves the left stick (the map cursor, the highlighted entry), left click = ok (A),
+right click = back (B), mouse wheel = zoom (taps the triggers).
 
 DRIVING: press Caps Lock (press again when you get out)
 Throttle / brake     W / S
@@ -26,7 +30,7 @@ Horn                 E
 
 F2   free the mouse pointer / take it back
 Play switches by itself: a controller button or stick takes pad play (the pointer is hidden
-     and kept inside the window); a key, a click or moving the mouse takes keyboard and mouse
+     and kept inside the window); a key, a click, the wheel or moving the mouse takes keyboard and mouse
      play (the mouse turns the camera at once). F-keys, Tab, Alt and Windows do not switch.
 F6   switch keyboard and mouse play on or off by hand (also F10 > Keyboard and mouse)
 F10  settings menu

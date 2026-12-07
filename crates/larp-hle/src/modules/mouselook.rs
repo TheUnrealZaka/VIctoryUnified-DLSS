@@ -11,9 +11,14 @@
 //!
 //! While the weapon wheel is held (Tab, left shoulder) the mouse points the
 //! right stick instead of turning the camera.
+//!
+//! The title (an Xbox build) has no pointer of its own: with no camera turning
+//! (title screen, pause menu, map) the mouse drives the left stick, left click
+//! is A and right click B. The wheel taps the triggers there (map zoom) and the
+//! d-pad's up and down in the world.
 
 use std::cell::RefCell;
-use std::sync::atomic::{AtomicBool, AtomicI32, AtomicUsize, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, AtomicUsize, Ordering::Relaxed};
 use std::sync::{LazyLock, Mutex, PoisonError};
 
 use larp_loader::callhook::{self, Regs};
@@ -46,6 +51,17 @@ static MOVED: AtomicI32 = AtomicI32::new(0);
 static CLICKED: AtomicBool = AtomicBool::new(false);
 static WHEEL_HELD: AtomicBool = AtomicBool::new(false);
 static WHEEL: Mutex<(f32, f32)> = Mutex::new((0.0, 0.0));
+/// The wheel's turn not yet sent, in Windows' units (120 a notch), and the tap being sent.
+static SCROLL: AtomicI32 = AtomicI32::new(0);
+static TAP: Mutex<Tap> = Mutex::new(Tap { press: 0, gap: 0, dir: 0, queued: 0 });
+/// When the title last ran its look function, in ms after [`CLOCK`].
+static LOOKED: AtomicU64 = AtomicU64::new(0);
+static CLOCK: LazyLock<std::time::Instant> = LazyLock::new(std::time::Instant::now);
+static IN_MENU: AtomicBool = AtomicBool::new(false);
+/// No look call for this long: no camera, a menu or the map is in front.
+const MENU_AFTER_MS: u64 = 150;
+/// Mouse counts in one poll that push the left stick all the way.
+const MENU_FULL: f32 = 12.0;
 
 /// What `LARP_KEYBOARD` (options.ini's `keyboard`) asked for at the start.
 static AT_START: LazyLock<bool> = LazyLock::new(|| std::env::var_os("LARP_KEYBOARD").is_some_and(|v| v == "1"));
@@ -107,6 +123,13 @@ pub(crate) struct Mouse {
     pub right_stick_click: bool,
     /// The right stick while the weapon wheel is held.
     pub wheel: Option<(f32, f32)>,
+    /// No camera: the mouse drives the left stick, left click is A, right B.
+    pub menu: bool,
+    pub left_stick: Option<(f32, f32)>,
+    pub select: bool,
+    pub back: bool,
+    /// The wheel now: 1 up, -1 down, 0 neither (a short tap per notch).
+    pub scroll: i8,
 }
 
 fn down(vk: i32) -> bool {
@@ -117,7 +140,32 @@ fn down(vk: i32) -> bool {
 pub(crate) fn sample(wheel_held: bool) -> Mouse {
     if !captured() {
         WHEEL_HELD.store(false, Relaxed);
+        SCROLL.store(0, Relaxed);
+        *TAP.lock().unwrap_or_else(PoisonError::into_inner) = Tap::default();
         return Mouse::default();
+    }
+    let scroll = {
+        let notches = SCROLL.load(Relaxed) / 120;
+        SCROLL.fetch_sub(notches * 120, Relaxed);
+        let mut tap = TAP.lock().unwrap_or_else(PoisonError::into_inner);
+        tap.queued = (tap.queued + notches).clamp(-5, 5);
+        tap.next()
+    };
+    let menu = in_menu();
+    if IN_MENU.swap(menu, Relaxed) != menu {
+        tracing::info!(menu, "mouse: no camera, the mouse drives the menu");
+    }
+    if menu {
+        let (dx, dy) = (DX.swap(0, Relaxed) as f32, DY.swap(0, Relaxed) as f32);
+        let stick = |v: f32| (v / MENU_FULL).clamp(-1.0, 1.0);
+        return Mouse {
+            menu,
+            left_stick: (dx != 0.0 || dy != 0.0).then(|| (stick(dx), stick(-dy))),
+            select: down(1),
+            back: down(2),
+            scroll,
+            ..Mouse::default()
+        };
     }
     let was = WHEEL_HELD.swap(wheel_held, Relaxed);
     let wheel = wheel_held.then(|| {
@@ -139,6 +187,8 @@ pub(crate) fn sample(wheel_held: bool) -> Mouse {
         right_trigger: down(1),
         right_stick_click: down(4),
         wheel,
+        scroll,
+        ..Mouse::default()
     }
 }
 
@@ -164,6 +214,7 @@ unsafe extern "C" fn look_returned(_rax: u64, slot: *mut u64) {
     };
     // SAFETY: `after_stub`'s return address slot.
     unsafe { *slot = ret };
+    LOOKED.store(CLOCK.elapsed().as_millis() as u64, Relaxed);
     if !captured() || WHEEL_HELD.load(Relaxed) {
         return;
     }
@@ -251,9 +302,14 @@ extern "system" fn raw_proc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LP
                 MOVED.fetch_add(mouse.lLastX.saturating_abs().saturating_add(mouse.lLastY.saturating_abs()), Relaxed);
             }
             // SAFETY: the button half of the record's union, always written.
-            // Any button's down flag: left, right, middle, 4, 5.
-            if !captured() && unsafe { mouse.Anonymous.Anonymous.usButtonFlags } & 0x155 != 0 {
+            let buttons = unsafe { mouse.Anonymous.Anonymous };
+            // Any button's down flag (left, right, middle, 4, 5) or the wheel (0x400).
+            if !captured() && buttons.usButtonFlags & 0x555 != 0 {
                 CLICKED.store(true, Relaxed);
+            }
+            if buttons.usButtonFlags & 0x400 != 0 {
+                // The wheel's turn, signed, in the button data.
+                SCROLL.fetch_add(i32::from(buttons.usButtonData as i16), Relaxed);
             }
         }
     }
@@ -406,6 +462,49 @@ fn keep_inside(window: HWND) {
     }
 }
 
+/// No camera now: the look function has not run for [`MENU_AFTER_MS`].
+fn in_menu() -> bool {
+    // Without the look hook (another build) there is no telling: never.
+    AFTER.load(Relaxed) != 0
+        && (CLOCK.elapsed().as_millis() as u64).saturating_sub(LOOKED.load(Relaxed)) > MENU_AFTER_MS
+}
+
+/// The wheel's taps: each notch holds its input [`Tap::PRESS`] polls, then lets go
+/// [`Tap::GAP`] polls so the title sees separate presses.
+#[derive(Default)]
+struct Tap {
+    press: u8,
+    gap: u8,
+    dir: i8,
+    queued: i32,
+}
+
+impl Tap {
+    const PRESS: u8 = 6;
+    const GAP: u8 = 4;
+
+    fn next(&mut self) -> i8 {
+        if self.press > 0 {
+            self.press -= 1;
+            if self.press == 0 {
+                self.gap = Self::GAP;
+            }
+            return self.dir;
+        }
+        if self.gap > 0 {
+            self.gap -= 1;
+            return 0;
+        }
+        if self.queued == 0 {
+            return 0;
+        }
+        self.dir = self.queued.signum() as i8;
+        self.queued -= self.queued.signum();
+        self.press = Self::PRESS - 1;
+        self.dir
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -418,5 +517,16 @@ mod tests {
         assert!(status().contains(if start { "off" } else { "on" }));
         ask(None);
         assert_eq!(enabled(), start);
+    }
+
+    #[test]
+    fn wheel_notches_are_separate_taps() {
+        let mut tap = Tap { queued: 2, ..Tap::default() };
+        let seen: Vec<i8> = (0..30).map(|_| tap.next()).collect();
+        let presses = seen.windows(2).filter(|w| w[0] == 0 && w[1] == 1).count() + usize::from(seen[0] == 1);
+        assert_eq!(presses, 2);
+        assert_eq!(seen.iter().filter(|&&d| d == 1).count(), 2 * usize::from(Tap::PRESS));
+        tap.queued = -1;
+        assert!((0..20).map(|_| tap.next()).any(|d| d == -1));
     }
 }

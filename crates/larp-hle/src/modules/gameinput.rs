@@ -266,8 +266,28 @@ fn pad_for(keys: &[KeyState], driving: bool) -> PadState {
 
 /// The stand-in pad with the mouse's buttons (`super::mouselook`): left fires
 /// (right trigger), right aims, middle clicks the right stick.
+/// With no camera (menus, map) the mouse is the left stick, left click A,
+/// right click B, and the wheel taps the triggers (map zoom); in the world
+/// the wheel taps the d-pad up and down.
 fn with_mouse(mut pad: PadState) -> PadState {
     let mouse = super::mouselook::sample(pad.buttons & LEFT_SHOULDER != 0);
+    if mouse.menu {
+        if let Some((x, y)) = mouse.left_stick {
+            (pad.left_x, pad.left_y) = (x, y);
+        }
+        pad.buttons |= if mouse.select { A } else { 0 } | if mouse.back { B } else { 0 };
+        match mouse.scroll {
+            1 => pad.right_trigger = 1.0,
+            -1 => pad.left_trigger = 1.0,
+            _ => {}
+        }
+        return pad;
+    }
+    match mouse.scroll {
+        1 => pad.buttons |= UP,
+        -1 => pad.buttons |= DOWN,
+        _ => {}
+    }
     if mouse.right_trigger {
         pad.right_trigger = 1.0;
     }
