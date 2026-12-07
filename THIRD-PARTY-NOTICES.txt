@@ -6,8 +6,9 @@ In the source:
 - Rust crates listed in Cargo.lock, under their own licenses
 
 Beside the program in packaged builds:
-- NVIDIA Streamline, DLSS and Reflex: bin/streamline/*license.txt
-- AMD FidelityFX runtime (bin/fsr): AMD's license
+- NVIDIA Streamline, DLSS and Reflex (bin/dlss): bin/dlss/streamline-license.txt,
+  bin/dlss/streamline-3rd-party-licenses.md and bin/dlss/dlss-license.txt (NVIDIA RTX SDKs license)
+- AMD FidelityFX runtime (bin/fsr): AMD's license, bin/fsr/amd-fidelityfx-license.md
 - SDL3 (bin/SDL3.dll): zlib license
 - Microsoft D3D12 Agility SDK (bin/D3D12) and Visual C++ runtime: Microsoft's terms
 - MFG Unlocker by dashdogy, if added: MIT for its own code; it also holds Intel
