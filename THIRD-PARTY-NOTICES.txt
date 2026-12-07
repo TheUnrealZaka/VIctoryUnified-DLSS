@@ -7,7 +7,9 @@ In the source:
 
 Beside the program in packaged builds:
 - NVIDIA Streamline, DLSS and Reflex (bin/dlss): bin/dlss/streamline-license.txt,
-  bin/dlss/streamline-3rd-party-licenses.md and bin/dlss/dlss-license.txt (NVIDIA RTX SDKs license)
+  bin/dlss/streamline-3rd-party-licenses.md, bin/dlss/dlss-license.txt and
+  bin/dlss/nvngx_dlss.license.txt (NVIDIA RTX SDKs license), bin/dlss/reflex.license.txt
+  (NVIDIA SDK license agreement, for sl.reflex.dll)
 - AMD FidelityFX runtime (bin/fsr): AMD's license, bin/fsr/amd-fidelityfx-license.md
 - SDL3 (bin/SDL3.dll): zlib license
 - Microsoft D3D12 Agility SDK (bin/D3D12) and Visual C++ runtime: Microsoft's terms

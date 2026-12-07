@@ -25,5 +25,7 @@ Handbrake            Space
 Horn                 E
 
 F2   free the mouse pointer / take it back
+F6   switch keyboard and mouse play on or off (also F10 > Keyboard and mouse); with it off
+     (a controller) the pointer is hidden and kept inside the window
 F10  settings menu
 Alt+Enter  borderless window

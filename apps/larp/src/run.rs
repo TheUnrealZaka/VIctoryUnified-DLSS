@@ -181,19 +181,20 @@ pub fn run(
     Ok(())
 }
 
-/// `LARP_KEYBOARD=1`: mouse look, and keyboard and mouse pictures in place of
-/// the title's gamepad button prompts (both ported from Darner).
+/// Mouse look, and keyboard and mouse pictures in place of the title's gamepad
+/// button prompts (both ported from Darner). Placed in either play: `LARP_KEYBOARD=1`
+/// starts with keyboard and mouse, F6 and the menu switch it while the title runs.
 fn keyboard_and_mouse(hash: &str, image: &larp_loader::LoadedImage) {
     use larp_core::pad::{PadControl, fallback_key};
     use larp_game::prompts;
-    if !larp_hle::modules::mouselook::enabled() {
-        return;
-    }
     // The one executable whose offsets these are.
     if !hash.eq_ignore_ascii_case("b99f876b74d4a77f03af5f878223b27bd647b5c35a79d5decd9f716504239e93") {
         println!("mouse          not this build of the title: no mouse look or key prompts");
+        // The pointer is still hidden and kept in the window in pad play.
+        larp_hle::modules::mouselook::start();
         return;
     }
+    prompts::use_controller_pictures(!larp_hle::modules::mouselook::enabled());
     // The keys of the stand-in pad, with the mouse's buttons first where they do the same.
     let keys = PadControl::ALL
         .iter()

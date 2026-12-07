@@ -22,7 +22,7 @@ options.ini          the frame-rate cap, the game's budget for streamed textures
 
 In the game: F9 shows the performance panel (frame rate and time, memory); F10 the settings menu:
 the upscaler (DLSS or FSR) with its mode and sharpening, frame generation (by DLSS, FSR or Streamline), fullscreen and
-Reflex, kept for the next launch. F2 frees the mouse pointer.
+Reflex, kept for the next launch. F2 frees the mouse pointer. F6 switches keyboard and mouse play.
 
 Plays with a controller or mouse and keyboard (keys in KEYBOARD.txt, Caps Lock for driving).
 

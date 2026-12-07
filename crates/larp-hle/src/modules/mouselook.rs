@@ -44,7 +44,12 @@ static MENU_OPEN: AtomicBool = AtomicBool::new(false);
 static WHEEL_HELD: AtomicBool = AtomicBool::new(false);
 static WHEEL: Mutex<(f32, f32)> = Mutex::new((0.0, 0.0));
 
-static ENABLED: LazyLock<bool> = LazyLock::new(|| std::env::var_os("LARP_KEYBOARD").is_some_and(|v| v == "1"));
+/// What `LARP_KEYBOARD` (options.ini's `keyboard`) asked for at the start.
+static AT_START: LazyLock<bool> = LazyLock::new(|| std::env::var_os("LARP_KEYBOARD").is_some_and(|v| v == "1"));
+/// Keyboard and mouse play now: F6 and the menu's option change it while the title runs.
+static ENABLED: LazyLock<AtomicBool> = LazyLock::new(|| AtomicBool::new(*AT_START));
+/// Pad play: the pointer is hidden and kept inside the focused window.
+static HIDDEN: AtomicBool = AtomicBool::new(false);
 static SENS: LazyLock<f32> = LazyLock::new(|| {
     std::env::var("LARP_MOUSE_SENS")
         .ok()
@@ -56,14 +61,34 @@ static SENS: LazyLock<f32> = LazyLock::new(|| {
 static INVERT_Y: LazyLock<bool> =
     LazyLock::new(|| std::env::var_os("LARP_MOUSE_INVERT_Y").is_some_and(|v| v == "1"));
 
-/// Whether mouse and keyboard play was asked for.
+/// Whether mouse and keyboard play is on now.
 pub fn enabled() -> bool {
-    *ENABLED
+    ENABLED.load(Relaxed)
 }
 
-/// Whether the pointer is ours now: the title's window hides it.
+/// Switches mouse and keyboard play; `None` goes back to what options.ini asked for.
+pub fn ask(on: Option<bool>) {
+    let on = on.unwrap_or(*AT_START);
+    if ENABLED.swap(on, Relaxed) != on {
+        // Prompts follow: key pictures with the keyboard, the pad's without it.
+        larp_game::prompts::use_controller_pictures(!on);
+        tracing::info!(on, "keyboard and mouse play");
+    }
+}
+
+/// The menu's line: what is on now (F6 changes it without the menu's value).
+pub fn status() -> String {
+    if enabled() { "on now (F6 switches)".into() } else { "off now: pad play (F6 switches)".into() }
+}
+
+/// Whether the mouse turns the camera now (keyboard and mouse play).
 pub(crate) fn captured() -> bool {
     CAPTURED.load(Relaxed)
+}
+
+/// Whether the title's window shows no pointer now: captured, or hidden in pad play.
+pub(crate) fn hides_pointer() -> bool {
+    CAPTURED.load(Relaxed) || HIDDEN.load(Relaxed)
 }
 
 /// The settings menu takes the input, or has given it back.
@@ -168,30 +193,33 @@ unsafe extern "C" fn look_returned(_rax: u64, slot: *mut u64) {
     }
 }
 
-/// Places the look hook and starts the mouse thread, if asked for.
+/// Places the look hook, whichever play is on at the start (F6 and the menu
+/// switch it later), and starts the pointer thread.
 ///
 /// # Safety
 /// `base` is the mapped image of the supported build and no title thread runs yet.
 pub unsafe fn install(base: usize) {
-    if !enabled() {
-        return;
-    }
-    let stub = match callhook::after_stub(look_returned) {
-        Ok(stub) => stub,
-        Err(error) => {
-            tracing::warn!(%error, "mouse look not installed");
-            return;
+    match callhook::after_stub(look_returned) {
+        Ok(stub) => {
+            AFTER.store(stub, Relaxed);
+            BASE.store(base, Relaxed);
+            // SAFETY: the caller's promise; `hook_entry` checks the first bytes.
+            match unsafe { callhook::hook_entry(base + LOOK_PULL, &LOOK_PULL_PROLOGUE, look_entered) } {
+                Ok(()) => println!("mouse          look hook placed (F2 releases the pointer, F6 switches keyboard and mouse)"),
+                Err(error) => tracing::warn!(%error, "mouse look not installed: the title's code differs"),
+            }
         }
-    };
-    AFTER.store(stub, Relaxed);
-    BASE.store(base, Relaxed);
-    // SAFETY: the caller's promise; `hook_entry` checks the first bytes.
-    if let Err(error) = unsafe { callhook::hook_entry(base + LOOK_PULL, &LOOK_PULL_PROLOGUE, look_entered) } {
-        tracing::warn!(%error, "mouse look not installed: the title's code differs");
-        return;
+        Err(error) => tracing::warn!(%error, "mouse look not installed"),
     }
-    println!("mouse          look hook placed (F2 releases the pointer)");
-    std::thread::spawn(mouse_thread);
+    start();
+}
+
+/// Starts the pointer thread (once): it holds or hides the pointer and reads F2 and F6.
+pub fn start() {
+    static STARTED: std::sync::Once = std::sync::Once::new();
+    STARTED.call_once(|| {
+        std::thread::spawn(mouse_thread);
+    });
 }
 
 extern "system" fn raw_proc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
@@ -278,8 +306,7 @@ fn mouse_thread() {
         tracing::warn!("mouse: no raw input; the pointer is left alone");
         return;
     }
-    let mut released = false;
-    let mut f6 = false;
+    let (mut released, mut f2, mut f6) = (false, false, false);
     loop {
         let mut message = wm::MSG::default();
         // SAFETY: this thread's own queue.
@@ -289,25 +316,81 @@ fn mouse_thread() {
                 wm::DispatchMessageW(&message);
             }
         }
-        let pressed = down(0x71);
-        if pressed && !f6 && our_window().is_some() {
-            released = !released;
+        // F2 (0x71) frees the pointer and takes it again; F6 (0x75) switches keyboard and mouse play.
+        let (pressed_f2, pressed_f6) = (down(0x71), down(0x75));
+        if our_window().is_some() {
+            if pressed_f2 && !f2 {
+                released = !released;
+            }
+            if pressed_f6 && !f6 {
+                ask(Some(!enabled()));
+            }
         }
-        f6 = pressed;
+        (f2, f6) = (pressed_f2, pressed_f6);
+        // The menu, another window in front or F2 give the pointer back.
         let window = our_window().filter(|_| !released && !MENU_OPEN.load(Relaxed));
         match window {
-            Some(window) => {
+            Some(window) if enabled() => {
+                HIDDEN.store(false, Relaxed);
                 CAPTURED.store(true, Relaxed);
                 hold_pointer(window);
             }
+            Some(window) => {
+                let_go();
+                HIDDEN.store(true, Relaxed);
+                keep_inside(window);
+            }
             None => {
-                if CAPTURED.swap(false, Relaxed) {
-                    DX.store(0, Relaxed);
-                    DY.store(0, Relaxed);
+                let_go();
+                if HIDDEN.swap(false, Relaxed) {
                     // SAFETY: gives the pointer back.
                     unsafe { wm::ClipCursor(std::ptr::null()) };
                 }
             }
         }
+    }
+}
+
+/// Ends the mouse's camera turning, if it was on.
+fn let_go() {
+    if CAPTURED.swap(false, Relaxed) {
+        DX.store(0, Relaxed);
+        DY.store(0, Relaxed);
+        // SAFETY: gives the pointer back.
+        unsafe { wm::ClipCursor(std::ptr::null()) };
+    }
+}
+
+/// Pad play: the pointer stays inside the window's picture (its client area), hidden there.
+fn keep_inside(window: HWND) {
+    let mut area = RECT::default();
+    let mut corner = POINT::default();
+    // SAFETY: a window of ours; the structures are ours.
+    unsafe {
+        if wm::GetClientRect(window, &mut area) == 0 || ClientToScreen(window, &mut corner) == 0 {
+            return;
+        }
+        let inside = RECT {
+            left: corner.x,
+            top: corner.y,
+            right: corner.x + area.right,
+            bottom: corner.y + area.bottom,
+        };
+        wm::ClipCursor(&inside);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn switches_play_and_goes_back_to_the_start() {
+        let start = *AT_START;
+        ask(Some(!start));
+        assert_eq!(enabled(), !start);
+        assert!(status().contains(if start { "off" } else { "on" }));
+        ask(None);
+        assert_eq!(enabled(), start);
     }
 }

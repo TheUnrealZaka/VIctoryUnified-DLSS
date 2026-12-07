@@ -35,6 +35,9 @@ pub enum Target {
     MfgUnlocker,
     /// GIMZZY: the picture's window, borderless over its monitor (`larp_gpu::ask_fullscreen`): 0 off, 1 on.
     Fullscreen,
+    /// Keyboard and mouse play (`larp_hle::modules::mouselook::ask`): 0 off (a pad; the
+    /// pointer hidden and kept in the window), 1 on. F6 also switches it, without saving.
+    KeyboardMouse,
     /// The driver's low latency mode (`larp_gpu::reflex`): 0 off, 1 on,
     /// 2 on with boost.
     Reflex,
@@ -71,6 +74,7 @@ impl Target {
             Target::Reflex => Some("on"),
             Target::Fullscreen => Some("off"),
             Target::MfgUnlocker => Some("on"),
+            Target::KeyboardMouse => Some("as options.ini's keyboard line"),
             Target::FrameGeneration => Some("off"),
             Target::FrameGenerator => Some("DLSS where the card has it, else FSR"),
             Target::TextureDetail => Some("full"),
@@ -90,7 +94,8 @@ impl Target {
             | Target::FrameGenerator
             | Target::TextureDetail
             | Target::Fullscreen
-            | Target::MfgUnlocker => false,
+            | Target::MfgUnlocker
+            | Target::KeyboardMouse => false,
         }
     }
 }
@@ -311,6 +316,16 @@ pub const SETTINGS: &[Setting] = &[
         choices: &[c("off", 0.0), c("on", 1.0)],
         when: When::Now,
         env: Some("LARP_FULLSCREEN"),
+    },
+    Setting {
+        key: "keyboard_mouse",
+        page: Page::Picture,
+        label: "Keyboard and mouse",
+        about: "On: keys and mouse play, the mouse turns the camera. Off: a controller; the pointer is hidden and kept in the window. F6 switches it too.",
+        target: Target::KeyboardMouse,
+        choices: &[c("off", 0.0), c("on", 1.0)],
+        when: When::Now,
+        env: None,
     },
     Setting {
         key: "mfg_unlocker",

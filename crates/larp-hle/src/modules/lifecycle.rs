@@ -309,8 +309,8 @@ extern "system" fn window_proc(
     if larp_gpu::alt_enter(hwnd, message, wparam, lparam) {
         return 0;
     }
-    // No pointer over the picture while the mouse turns the camera.
-    if message == wm::WM_SETCURSOR && super::mouselook::captured() {
+    // No pointer over the picture while the mouse turns the camera, or in pad play.
+    if message == wm::WM_SETCURSOR && super::mouselook::hides_pointer() {
         // SAFETY: no cursor, on the window's own thread.
         unsafe { wm::SetCursor(std::ptr::null_mut()) };
         return 1;

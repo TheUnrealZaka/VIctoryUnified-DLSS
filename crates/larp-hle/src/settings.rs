@@ -176,7 +176,7 @@ fn env(s: &Setting) -> Option<(String, f64)> {
             t => t.parse::<f64>().ok().filter(|v| (0.0..=1.0).contains(v)),
         },
         // One of the option's own values, by its text.
-        Target::Reflex | Target::Fullscreen | Target::MfgUnlocker => s.choices.iter().find(|c| c.text.eq_ignore_ascii_case(text.trim())).map(|c| c.value),
+        Target::Reflex | Target::Fullscreen | Target::MfgUnlocker | Target::KeyboardMouse => s.choices.iter().find(|c| c.text.eq_ignore_ascii_case(text.trim())).map(|c| c.value),
         // The same, or the variable's numbers: 0 none, 1 or 2 one picture
         // to each frame, 3 two, 4 three.
         Target::FrameGeneration => match text.trim() {
@@ -218,6 +218,7 @@ fn ours(target: Target, value: Option<f64>) {
             _ => Mode::On,
         }),
         Target::Fullscreen => larp_gpu::ask_fullscreen(value == Some(1.0)),
+        Target::KeyboardMouse => crate::modules::mouselook::ask(value.map(|v| v == 1.0)),
         Target::MfgUnlocker => larp_gpu::dlss::allow_mfg_unlocker(value != Some(0.0)),
         Target::FrameGeneration => {
             larp_gpu::dlssfg::ask(value.unwrap_or(0.0) as u32);
@@ -237,6 +238,7 @@ fn ours_status(target: Target) -> String {
     match target {
         Target::Reflex => larp_gpu::reflex::status(),
         Target::Fullscreen => String::new(),
+        Target::KeyboardMouse => crate::modules::mouselook::status(),
         Target::MfgUnlocker => larp_gpu::dlss::mfg_unlocker_status(),
         Target::FrameGeneration => larp_gpu::dlssfg::status(),
         Target::Upscaler | Target::UpscalerScale => larp_gpu::dlss::status(),
@@ -540,7 +542,7 @@ unsafe fn get(block: *const u8, target: Target) -> Option<f64> {
             | Target::Sharpening
             | Target::FrameGeneration
             | Target::FrameGenerator
-            | Target::TextureDetail | Target::Fullscreen | Target::MfgUnlocker => None,
+            | Target::TextureDetail | Target::Fullscreen | Target::MfgUnlocker | Target::KeyboardMouse => None,
         }
     }
 }
@@ -573,7 +575,7 @@ unsafe fn put(block: *mut u8, target: Target, v: f64) {
             | Target::Sharpening
             | Target::FrameGeneration
             | Target::FrameGenerator
-            | Target::TextureDetail | Target::Fullscreen | Target::MfgUnlocker => {}
+            | Target::TextureDetail | Target::Fullscreen | Target::MfgUnlocker | Target::KeyboardMouse => {}
         }
     }
 }

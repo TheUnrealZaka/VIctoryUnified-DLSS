@@ -761,7 +761,7 @@ impl State {
         let first = !STARTED.swap(true, Ordering::Relaxed);
         if pads.iter().flatten().any(PadState::pressed) {
             larp_game::prompts::use_controller_pictures(true);
-        } else if !keys.is_empty() || typed.pressed() {
+        } else if super::mouselook::enabled() && (!keys.is_empty() || typed.pressed()) {
             larp_game::prompts::use_controller_pictures(false);
         } else if first && any_pad {
             larp_game::prompts::use_controller_pictures(true);
