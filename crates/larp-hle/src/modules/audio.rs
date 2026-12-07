@@ -708,14 +708,26 @@ fn decode(context: Context, voice: &mut Voice) -> bool {
 }
 
 /// Starts the decoding thread on the first enabled voice, and has it fill
-/// rings now: a voice just enabled or read from.
+/// rings now: a voice just enabled or read from. The thread runs at
+/// `LARP_XMA_PRIORITY=<-2..2>` (not given: 1, above normal): at normal it
+/// was starved by the title's raised threads and the GPU's helpers under
+/// load, a voice's ring ran dry and the audio played slow and stuttered
+/// (from larp upstream's decoder, #1970).
 fn wake_decoder() {
     static DECODER: OnceLock<std::thread::Thread> = OnceLock::new();
     DECODER
         .get_or_init(|| {
+            let priority = xma_priority(std::env::var("LARP_XMA_PRIORITY").ok().as_deref());
+            tracing::info!(priority, "XMA decoder: thread (LARP_XMA_PRIORITY)");
             std::thread::Builder::new()
                 .name("larp XMA decoder".into())
-                .spawn(|| {
+                .spawn(move || {
+                    #[cfg(windows)]
+                    if priority != 0 {
+                        use windows_sys::Win32::System::Threading::{GetCurrentThread, SetThreadPriority};
+                        // SAFETY: this thread's own priority.
+                        unsafe { SetThreadPriority(GetCurrentThread(), priority) };
+                    }
                     loop {
                         xma().pump();
                         // A 256-byte output block lasts 2.7 ms at 48 kHz mono.
@@ -725,6 +737,21 @@ fn wake_decoder() {
                 .map_or_else(|_| std::thread::current(), |h| h.thread().clone())
         })
         .unpark();
+}
+
+/// The decoder's thread priority: `LARP_XMA_PRIORITY` clamped to -2..=2,
+/// 1 (above normal) when not given or unreadable.
+fn xma_priority(value: Option<&str>) -> i32 {
+    value.and_then(|v| v.trim().parse::<i32>().ok()).map_or(1, |p| p.clamp(-2, 2))
+}
+
+#[test]
+fn xma_priority_defaults_above_normal_and_clamps() {
+    assert_eq!(xma_priority(None), 1);
+    assert_eq!(xma_priority(Some("x")), 1);
+    assert_eq!(xma_priority(Some(" 0 ")), 0);
+    assert_eq!(xma_priority(Some("9")), 2);
+    assert_eq!(xma_priority(Some("-9")), -2);
 }
 
 /// Runs an XMA command; false for one this does not know.
