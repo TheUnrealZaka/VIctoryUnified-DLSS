@@ -129,6 +129,18 @@ impl PadState {
     }
 }
 
+/// A pad's buttons and, above them, whether a trigger or stick is off its rest.
+fn pad_held(pad: &PadState) -> u64 {
+    let off_rest = PadState { buttons: 0, ..*pad }.pressed();
+    u64::from(pad.buttons) | u64::from(off_rest) << 32
+}
+
+/// Keys that play, not the overlay's and system's: F1 to F24 (F2 pointer,
+/// F6 play switch, F9 panel, F10 menu), Tab, Alt and the Windows keys.
+fn gameplay_key(vk: u8) -> bool {
+    !matches!(vk, 0x70..=0x87 | 0x09 | 0x12 | 0xA4 | 0xA5 | 0x5B | 0x5C)
+}
+
 /// A pad of the host's (not the script, not the keyboard) has pressed
 /// something since the start.
 static HOST_PAD_USED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -746,6 +758,20 @@ impl State {
         let now = now();
         let mut events = std::mem::take(&mut self.pending);
         let any_pad = pads.iter().any(Option::is_some);
+        // Live input picks the play: something newly pressed on a pad is pad play,
+        // a newly pressed gameplay key keyboard and mouse (the mouse's part is in
+        // mouselook). Held input does not switch back and forth.
+        static PAD_HELD: AtomicU64 = AtomicU64::new(0);
+        static KEYS_HELD: Mutex<Vec<u8>> = Mutex::new(Vec::new());
+        let held = pads.iter().flatten().fold(0, |held, pad| held | pad_held(pad));
+        if held & !PAD_HELD.swap(held, Ordering::Relaxed) != 0 {
+            super::mouselook::ask(Some(false));
+        }
+        let now_keys: Vec<u8> = keys.iter().map(|k| k.virtual_key).filter(|&vk| gameplay_key(vk)).collect();
+        let before = std::mem::replace(&mut *KEYS_HELD.lock().unwrap_or_else(PoisonError::into_inner), now_keys.clone());
+        if now_keys.iter().any(|vk| !before.contains(vk)) {
+            super::mouselook::ask(Some(true));
+        }
         // Until a host pad has pressed something: with a pad in the user's
         // hands the keyboard is a keyboard.
         let typed = if super::mouselook::enabled() {
@@ -759,7 +785,7 @@ impl State {
         // connected at the start counts until a key or click.
         static STARTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
         let first = !STARTED.swap(true, Ordering::Relaxed);
-        if pads.iter().flatten().any(PadState::pressed) {
+        if !super::mouselook::enabled() && pads.iter().flatten().any(PadState::pressed) {
             larp_game::prompts::use_controller_pictures(true);
         } else if super::mouselook::enabled() && (!keys.is_empty() || typed.pressed()) {
             larp_game::prompts::use_controller_pictures(false);
@@ -1594,4 +1620,19 @@ mod host {
         }
     }
 
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn live_input_that_switches_play() {
+        // Overlay and system keys keep the play; letters and Escape do not.
+        assert!([0x71, 0x75, 0x78, 0x79, 0x09, 0x12, 0xA4, 0x5B].iter().all(|&vk| !gameplay_key(vk)));
+        assert!([b'W', 0x20, 0x1B].iter().all(|&vk| gameplay_key(vk)));
+        // A stick inside its rest is nothing; past it is held, apart from the buttons.
+        assert_eq!(pad_held(&PadState { left_x: 0.1, ..Default::default() }), 0);
+        assert_eq!(pad_held(&PadState { right_y: -0.6, buttons: 4, ..Default::default() }), 4 | 1 << 32);
+    }
 }

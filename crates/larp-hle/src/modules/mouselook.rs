@@ -41,12 +41,15 @@ static DX: AtomicI32 = AtomicI32::new(0);
 static DY: AtomicI32 = AtomicI32::new(0);
 static CAPTURED: AtomicBool = AtomicBool::new(false);
 static MENU_OPEN: AtomicBool = AtomicBool::new(false);
+/// Pad play: the mouse's movement (in counts) and button presses since the loop last looked.
+static MOVED: AtomicI32 = AtomicI32::new(0);
+static CLICKED: AtomicBool = AtomicBool::new(false);
 static WHEEL_HELD: AtomicBool = AtomicBool::new(false);
 static WHEEL: Mutex<(f32, f32)> = Mutex::new((0.0, 0.0));
 
 /// What `LARP_KEYBOARD` (options.ini's `keyboard`) asked for at the start.
 static AT_START: LazyLock<bool> = LazyLock::new(|| std::env::var_os("LARP_KEYBOARD").is_some_and(|v| v == "1"));
-/// Keyboard and mouse play now: F6 and the menu's option change it while the title runs.
+/// Keyboard and mouse play now: live input (a pad, a key, the mouse), F6 and the menu change it while the title runs.
 static ENABLED: LazyLock<AtomicBool> = LazyLock::new(|| AtomicBool::new(*AT_START));
 /// Pad play: the pointer is hidden and kept inside the focused window.
 static HIDDEN: AtomicBool = AtomicBool::new(false);
@@ -223,7 +226,7 @@ pub fn start() {
 }
 
 extern "system" fn raw_proc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
-    if message == wm::WM_INPUT && captured() {
+    if message == wm::WM_INPUT {
         let mut raw = RAWINPUT::default();
         let mut size = size_of::<RAWINPUT>() as u32;
         // SAFETY: room for one mouse record, its size given.
@@ -240,9 +243,17 @@ extern "system" fn raw_proc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LP
             // SAFETY: the record is a mouse's.
             let mouse = unsafe { raw.data.mouse };
             // Relative movement only.
-            if mouse.usFlags & 1 == 0 {
+            let relative = mouse.usFlags & 1 == 0;
+            if relative && captured() {
                 DX.fetch_add(mouse.lLastX, Relaxed);
                 DY.fetch_add(mouse.lLastY, Relaxed);
+            } else if relative {
+                MOVED.fetch_add(mouse.lLastX.saturating_abs().saturating_add(mouse.lLastY.saturating_abs()), Relaxed);
+            }
+            // SAFETY: the button half of the record's union, always written.
+            // Any button's down flag: left, right, middle, 4, 5.
+            if !captured() && unsafe { mouse.Anonymous.Anonymous.usButtonFlags } & 0x155 != 0 {
+                CLICKED.store(true, Relaxed);
             }
         }
     }
@@ -274,6 +285,10 @@ fn hold_pointer(window: HWND) {
         wm::ClipCursor(&middle);
     }
 }
+
+/// Mouse movement under this many counts within [`JITTER_WINDOW`] is desk jitter, not play.
+const JITTER: i32 = 6;
+const JITTER_WINDOW: std::time::Duration = std::time::Duration::from_millis(200);
 
 fn mouse_thread() {
     let class: Vec<u16> = "larp mouse".encode_utf16().chain(Some(0)).collect();
@@ -307,6 +322,7 @@ fn mouse_thread() {
         return;
     }
     let (mut released, mut f2, mut f6) = (false, false, false);
+    let (mut moved, mut since) = (0_i32, std::time::Instant::now());
     loop {
         let mut message = wm::MSG::default();
         // SAFETY: this thread's own queue.
@@ -329,6 +345,16 @@ fn mouse_thread() {
         (f2, f6) = (pressed_f2, pressed_f6);
         // The menu, another window in front or F2 give the pointer back.
         let window = our_window().filter(|_| !released && !MENU_OPEN.load(Relaxed));
+        // Pad play: a click or the mouse moved past desk jitter in a short while takes keyboard and mouse play.
+        let (counts, clicked) = (MOVED.swap(0, Relaxed), CLICKED.swap(false, Relaxed));
+        if since.elapsed() > JITTER_WINDOW {
+            (moved, since) = (0, std::time::Instant::now());
+        }
+        moved = if window.is_some() && !enabled() { moved.saturating_add(counts) } else { 0 };
+        if window.is_some() && !enabled() && (clicked || moved >= JITTER) {
+            moved = 0;
+            ask(Some(true));
+        }
         match window {
             Some(window) if enabled() => {
                 HIDDEN.store(false, Relaxed);

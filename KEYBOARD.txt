@@ -25,7 +25,9 @@ Handbrake            Space
 Horn                 E
 
 F2   free the mouse pointer / take it back
-F6   switch keyboard and mouse play on or off (also F10 > Keyboard and mouse); with it off
-     (a controller) the pointer is hidden and kept inside the window
+Play switches by itself: a controller button or stick takes pad play (the pointer is hidden
+     and kept inside the window); a key, a click or moving the mouse takes keyboard and mouse
+     play (the mouse turns the camera at once). F-keys, Tab, Alt and Windows do not switch.
+F6   switch keyboard and mouse play on or off by hand (also F10 > Keyboard and mouse)
 F10  settings menu
 Alt+Enter  borderless window
