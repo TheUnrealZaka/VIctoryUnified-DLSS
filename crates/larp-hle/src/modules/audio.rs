@@ -527,16 +527,21 @@ impl Xma {
         wake_decoder();
     }
 
-    /// Fills every enabled context's output as far as it has room.
+    /// Fills every enabled context's output as far as it has room, one block
+    /// per voice a round (round-robin), the voice's lock held per block only.
     fn pump(&self) {
         let start = Instant::now();
         let mut active = 0;
-        for index in 0..self.voices.len() as u32 {
-            if let (Some(context), Some(voice)) =
-                (self.context(index), &mut *lock(&self.voices[index as usize]))
-            {
-                pump(index, context, voice);
-                active += 1;
+        let mut wrote = true;
+        while wrote {
+            (wrote, active) = (false, 0);
+            for index in 0..self.voices.len() as u32 {
+                if let (Some(context), Some(voice)) =
+                    (self.context(index), &mut *lock(&self.voices[index as usize]))
+                {
+                    wrote |= pump(index, context, voice);
+                    active += 1;
+                }
             }
         }
         let took = start.elapsed();
@@ -546,10 +551,10 @@ impl Xma {
     }
 }
 
-fn pump(index: u32, context: Context, voice: &mut Voice) {
+fn pump(index: u32, context: Context, voice: &mut Voice) -> bool {
     let size = context.field(0, 22, 5);
     if size == 0 {
-        return;
+        return false;
     }
     // TEMPORARY (phone audio): the title disables a context once it has taken the samples it
     // expects (`aud_xma_voice_update`); one whose input is used up and that stays enabled was
@@ -573,7 +578,9 @@ fn pump(index: u32, context: Context, voice: &mut Voice) {
             "XMA voice: input used up and still enabled 1 s later (expected 0)"
         );
     }
-    while context.field(1, 31, 1) == 1 {
+    // One block a call: the caller takes the voice's lock per block, so the title's
+    // `advance_read` never waits a whole ring's decoding, and every voice gets its turn.
+    if context.field(1, 31, 1) == 1 {
         // One decode step can leave less than a block (a switch of input buffer, a start skip
         // of whole subframes), so it is repeated until a block is there or the stream ends; a
         // tail shorter than a block still goes out. Sixteen steps without a sample give up.
@@ -582,14 +589,14 @@ fn pump(index: u32, context: Context, voice: &mut Voice) {
             let before = voice.pcm.len();
             if !decode(context, voice) {
                 if voice.pcm.is_empty() {
-                    return;
+                    return false;
                 }
                 break;
             }
             if voice.pcm.len() == before {
                 empty_steps += 1;
                 if empty_steps > 16 {
-                    return;
+                    return false;
                 }
             } else {
                 empty_steps = 0;
@@ -598,7 +605,7 @@ fn pump(index: u32, context: Context, voice: &mut Voice) {
         let write = context.field(0, 27, 5);
         let address = context.get(7) as usize + write as usize * BLOCK_BYTES;
         let Some(out) = heap_bytes(address as u32, BLOCK_BYTES) else {
-            return;
+            return false;
         };
         for pair in out.as_chunks_mut::<2>().0 {
             let sample = voice.pcm.pop_front().unwrap_or(0);
@@ -612,7 +619,9 @@ fn pump(index: u32, context: Context, voice: &mut Voice) {
             // Full: nothing more until the title advances its read block.
             context.set_field(1, 31, 1, 0);
         }
+        return true;
     }
+    false
 }
 
 /// Decodes the next frame of the current input into `voice.pcm`; false
