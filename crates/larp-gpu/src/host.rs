@@ -262,6 +262,34 @@ impl Spans {
     }
 }
 
+/// Whether each destination is written in ascending, disjoint, non-empty
+/// spans (different buffers may interleave): then no copy is left out and
+/// none meets an earlier one, so [`copy_runs`] is one run of all of them.
+/// Adapted from larp upstream 1045aa35 (#1066). Bounded: more than 8
+/// destinations, or anything unusual, takes the general planner.
+fn ordered_copies(copies: &[(usize, u64, u64)]) -> bool {
+    let mut ends = [(0usize, 0u64); 8];
+    let mut used = 0;
+    for &(to, at, len) in copies {
+        let Some(end) = at.checked_add(len).filter(|&e| len > 0 && e != u64::MAX) else {
+            return false;
+        };
+        if let Some((_, last)) = ends[..used].iter_mut().find(|(key, _)| *key == to) {
+            if at < *last {
+                return false;
+            }
+            *last = end;
+        } else {
+            if used == ends.len() {
+                return false;
+            }
+            ends[used] = (to, end);
+            used += 1;
+        }
+    }
+    true
+}
+
 /// The copies `copies` (the buffer each writes, as its interface pointer;
 /// the offset there; bytes), in the order they were taken, as the copy
 /// queue's runs: indices into `copies`, in order. The same bytes are the
@@ -270,6 +298,9 @@ impl Spans {
 /// out (those hold later bytes); a copy that writes a byte an earlier copy
 /// of the run writes begins the next run, which the queue runs after it.
 fn copy_runs(copies: &[(usize, u64, u64)]) -> Vec<Vec<usize>> {
+    if copies.len() >= 16 && ordered_copies(copies) {
+        return vec![(0..copies.len()).collect()];
+    }
     let mut later: std::collections::HashMap<usize, Spans> = std::collections::HashMap::new();
     let mut kept = vec![false; copies.len()];
     for (i, &(to, at, len)) in copies.iter().enumerate().rev() {
@@ -13526,5 +13557,46 @@ fn pump() {
             let _ = TranslateMessage(&message);
             DispatchMessageW(&message);
         }
+    }
+}
+
+#[cfg(test)]
+mod copy_runs_tests {
+    use super::{copy_runs, ordered_copies};
+
+    /// `copy_runs` without the ordered fast path.
+    fn general(copies: &[(usize, u64, u64)]) -> Vec<Vec<usize>> {
+        let mut spoiled = copies.to_vec();
+        // An empty span is never ordered: the general planner runs.
+        spoiled.push((9, 0, 0));
+        let mut runs = copy_runs(&spoiled);
+        // Take the spoiler back out of the answer: it writes nothing.
+        for run in &mut runs {
+            run.retain(|&i| i < copies.len());
+        }
+        runs.retain(|r| !r.is_empty());
+        runs
+    }
+
+    #[test]
+    fn ordered_disjoint_copies_are_one_run_as_the_general_planner_says() {
+        // Two destinations interleaved, each ascending and disjoint (touching is not meeting).
+        let batch: Vec<_> = (0..40u64).map(|i| ((i % 2) as usize + 1, (i / 2) * 16, 16)).collect();
+        assert!(ordered_copies(&batch));
+        assert_eq!(copy_runs(&batch), vec![(0..40).collect::<Vec<_>>()]);
+        assert_eq!(copy_runs(&batch), general(&batch));
+    }
+
+    #[test]
+    fn anything_unordered_takes_the_general_planner() {
+        let mut batch: Vec<_> = (0..20u64).map(|i| (1usize, i * 8, 8)).collect();
+        for odd in [(1, 0, 8), (1, 4, 8), (1, 200, 0), (2, 5, u64::MAX)] {
+            batch.push(odd);
+            assert!(!ordered_copies(&batch));
+            batch.pop();
+        }
+        // More than eight destinations.
+        let many: Vec<_> = (0..20u64).map(|i| (i as usize + 1, 0, 8)).collect();
+        assert!(!ordered_copies(&many));
     }
 }
