@@ -12235,6 +12235,7 @@ impl Meter {
                  {dropped:.0} without a host pipeline ({making} being made), {indirect:.0} indirect executions",
                 making = crate::pipeline::making(),
             );
+            tracing::info!("frame time by place, ms/frame: {}", crate::submitzones::line(frames));
             // GIMZZY: with each fps line, so a hitch on an 8 GB card shows whether the card's memory was
             // over its budget and the system moved some to the PC's (the shared figure rises); the
             // memory line of diagnostics builds (`copystat`) is not in release ones.

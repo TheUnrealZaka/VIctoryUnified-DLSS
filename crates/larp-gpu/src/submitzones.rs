@@ -11,9 +11,88 @@
 //! with it, and the stage goes on after it: zones end in the order they
 //! began.
 //! A reader of the trace finds the frames by "the title's present".
+//!
+//! Every build also adds the time spent in each place entered and each
+//! wait to a counter, logged with the fps line ([`line`]): where the
+//! frame time of the submitting threads goes without the profiler.
 
 use std::cell::RefCell;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Instant;
 use larp_tracy::Zone;
+
+/// Timed slots: [`submission`], the places [`enter`] takes, the waits of [`within`].
+const NAMES: [&str; 12] = [
+    "submissions",
+    "title's ExecuteCommandLists",
+    "join",
+    "land",
+    "release_held",
+    "present",
+    "queue Signal",
+    "queue Wait",
+    "frame event wait",
+    "waiting for landings or the card",
+    "waiting for the submission lock",
+    "host calls",
+];
+static MICROS: [AtomicU64; NAMES.len()] = [const { AtomicU64::new(0) }; NAMES.len()];
+/// The slot a place entered is timed in (only places [`enter`] takes).
+fn slot(place: Place) -> Option<usize> {
+    Some(match place {
+        Place::Queue => 1,
+        Place::Join => 2,
+        Place::Land => 3,
+        Place::Release => 4,
+        Place::Present => 5,
+        Place::Signal => 6,
+        Place::Wait => 7,
+        Place::FrameWait => 8,
+        _ => return None,
+    })
+}
+
+fn add(slot: usize, since: Instant) {
+    MICROS[slot].fetch_add(since.elapsed().as_micros() as u64, Ordering::Relaxed);
+}
+
+/// Ms per frame in each timed slot since the last call (all threads, a slot
+/// includes the ones inside it: a submission is inside the title's
+/// ExecuteCommandLists, the waits inside both); slots under 0.05 ms left out.
+pub(crate) fn line(frames: f64) -> String {
+    let mut out = String::new();
+    for (name, us) in NAMES.iter().zip(&MICROS) {
+        let ms = us.swap(0, Ordering::Relaxed) as f64 / 1e3 / frames;
+        if ms >= 0.05 {
+            out += &format!("{}{name} {ms:.1}", if out.is_empty() { "" } else { ", " });
+        }
+    }
+    let cores = std::thread::available_parallelism().map_or(0, |n| n.get());
+    if let Some(busy) = process_cores() {
+        out += &format!("; the process's processor time: {busy:.1} of {cores} logical processors busy");
+    }
+    out
+}
+
+/// How many processors' worth of time the process used since the last call
+/// (user and kernel), none the first time.
+fn process_cores() -> Option<f64> {
+    use windows_sys::Win32::Foundation::FILETIME;
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, GetProcessTimes};
+    static LAST: std::sync::Mutex<Option<(Instant, u64)>> = std::sync::Mutex::new(None);
+    let zero = FILETIME { dwLowDateTime: 0, dwHighDateTime: 0 };
+    let (mut created, mut exited, mut kernel, mut user) = (zero, zero, zero, zero);
+    // SAFETY: our own process and four valid out pointers.
+    if unsafe { GetProcessTimes(GetCurrentProcess(), &mut created, &mut exited, &mut kernel, &mut user) } == 0 {
+        return None;
+    }
+    let ticks = |t: FILETIME| u64::from(t.dwHighDateTime) << 32 | u64::from(t.dwLowDateTime);
+    let now = (Instant::now(), ticks(user) + ticks(kernel));
+    let last = LAST.lock().unwrap_or_else(|e| e.into_inner()).replace(now)?;
+    let wall = now.0.duration_since(last.0).as_secs_f64();
+    // FILETIME ticks are 100 ns.
+    (wall > 0.0).then(|| now.1.saturating_sub(last.1) as f64 / 1e7 / wall)
+}
 
 /// A place or stage that has a zone.
 #[derive(Clone, Copy)]
@@ -129,30 +208,36 @@ fn of(place: Place) -> Zone {
 pub(crate) struct Opened {
     zone: Option<Zone>,
     outer: Option<Zone>,
+    timed: Option<(usize, Instant)>,
 }
 
 /// In `place` until the guard goes.
 pub(crate) fn enter(place: Place) -> Opened {
+    let timed = slot(place).map(|s| (s, Instant::now()));
     if !larp_tracy::ON {
-        return Opened { zone: None, outer: None };
+        return Opened { zone: None, outer: None, timed };
     }
     let zone = of(place);
     let outer = STAGE.with(|s| s.take());
-    Opened { zone: Some(zone), outer }
+    Opened { zone: Some(zone), outer, timed }
 }
 
 /// `Host::submit` until the guard goes: its first stage is the lock.
 pub(crate) fn submission() -> Opened {
+    let timed = Some((0, Instant::now()));
     if !larp_tracy::ON {
-        return Opened { zone: None, outer: None };
+        return Opened { zone: None, outer: None, timed };
     }
     let zone = larp_tracy::zone!("submission");
     let outer = STAGE.with(|s| s.replace(Some(of(Place::Lock))));
-    Opened { zone: Some(zone), outer }
+    Opened { zone: Some(zone), outer, timed }
 }
 
 impl Drop for Opened {
     fn drop(&mut self) {
+        if let Some((slot, since)) = self.timed.take() {
+            add(slot, since);
+        }
         if !larp_tracy::ON {
             return;
         }
@@ -175,8 +260,31 @@ pub(crate) fn to(place: Place) {
     STAGE.with(|s| *s.borrow_mut() = Some(next));
 }
 
-/// A wait or host call, a zone until it goes.
-pub(crate) fn within(kind: Kind) -> Zone {
+/// A wait or host call, timed and a zone until the guard goes.
+#[must_use]
+pub(crate) struct Within {
+    _zone: Zone,
+    slot: usize,
+    since: Instant,
+}
+
+impl Drop for Within {
+    fn drop(&mut self) {
+        add(self.slot, self.since);
+    }
+}
+
+/// A wait or host call, until the guard goes.
+pub(crate) fn within(kind: Kind) -> Within {
+    let slot = match kind {
+        Kind::Landings => 9,
+        Kind::Lock => 10,
+        Kind::Host => 11,
+    };
+    Within { since: Instant::now(), slot, _zone: zone_within(kind) }
+}
+
+fn zone_within(kind: Kind) -> Zone {
     use larp_tracy::location as at;
     if !larp_tracy::connected() {
         return Zone::off();

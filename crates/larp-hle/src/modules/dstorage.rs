@@ -472,6 +472,32 @@ fn depth_now() -> (usize, usize) {
         .fold((0, 0), |(w, r), l| (w + l.reads.len(), r + l.running.len()))
 }
 
+/// Adds a finished read (count, microseconds from its start to its bytes
+/// in and detiled, source bytes) and, every 5 s, logs the totals and the
+/// reads waiting now: whether texture streaming keeps up.
+fn reads_line(lanes: &Lanes, read: [u64; 3]) {
+    static SUM: Mutex<Option<(std::time::Instant, [u64; 3])>> = Mutex::new(None);
+    let mut sum = SUM.lock().unwrap_or_else(|e| e.into_inner());
+    let (since, total) = sum.get_or_insert_with(|| (std::time::Instant::now(), [0; 3]));
+    for (t, r) in total.iter_mut().zip(read) {
+        *t += r;
+    }
+    let secs = since.elapsed().as_secs_f64();
+    if secs < 5.0 {
+        return;
+    }
+    let [n, us, bytes] = std::mem::take(total);
+    *since = std::time::Instant::now();
+    let (waiting, running) = lanes.lanes.values().fold((0, 0), |(w, r), l| (w + l.reads.len(), r + l.running.len()));
+    tracing::info!(
+        "dstorage: {:.0} reads/s, {:.1} MB/s from files, {:.2} ms a read (bytes in and detiled); now {waiting} \
+         waiting, {running} running",
+        n as f64 / secs,
+        bytes as f64 / 1e6 / secs,
+        us as f64 / 1e3 / n.max(1) as f64,
+    );
+}
+
 /// A worker: runs the next read of the most deserving queue.
 fn work(scheduler: &'static Scheduler) {
     let mut lanes = scheduler.lock();
@@ -482,6 +508,7 @@ fn work(scheduler: &'static Scheduler) {
         };
         drop(lanes);
         stats::started(job.queued);
+        let began = std::time::Instant::now();
         let result = execute(&job.request, job.into.as_ref());
         // A read into a mip handle's transient buffer: its bytes are in
         // (or failed), and the buffer it completes is detiled and its copy
@@ -493,8 +520,10 @@ fn work(scheduler: &'static Scheduler) {
             larp_gpu::mips::landed(into, result.is_ok());
         }
         stats::finished(&job.request, *result.as_ref().unwrap_or(&Served::Failed));
+        let read = [1, began.elapsed().as_micros() as u64, u64::from(job.request.source_size)];
         lanes = scheduler.lock();
         lanes.finish(&job, result.map(drop));
+        reads_line(&lanes, read);
         if std::mem::take(&mut lanes.starved) {
             scheduler.work.notify_all();
         }
