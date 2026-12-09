@@ -24,15 +24,15 @@ Stock `larp` only supported keyboard-as-gamepad buttons with no mouse input. Our
 | **Confirm / Accept** | `Enter` | `A` |
 | **Jump / Handbrake** | `Space` | `A` |
 | **Crouch / Back** | `Ctrl` / `Backspace` | `B` |
-| **Melee** | `B` | `X` |
+| **Reload / loot / melee** | `R` | `X` |
 | **Interact / Enter or Exit Vehicle** | `F` or `E` | `Y` |
 | **Weapon / Item Wheel** | Hold `Tab` | Left Bumper (`LB`) |
 | **Next Inventory Panel** | Middle click while holding `Tab` | `LB` + `RB` |
-| **Take Cover** | `Q` or middle click | Right Bumper (`RB`) |
+| **Take Cover** | `Q` | Right Bumper (`RB`) |
 | **Cycle Weapons / D-Pad Left-Right** | **Mouse Scroll Wheel** | D-Pad Left / Right |
 | **Look Behind** | `C` | Right Stick Click (`R3`) |
 | **Focus / Special** | `CapsLock` *(default; configurable as `focus` in `controls.ini`)* | Left + Right Stick Click (`LS+RS`) |
-| **Phone / D-Pad** | `T` for phone, arrow keys for D-pad | D-Pad Up / Down / Left / Right |
+| **Phone / D-Pad** | Up arrow or middle click for the phone, arrow keys for the D-pad | D-Pad Up / Down / Left / Right |
 | **Map** | `M` or `V` | View |
 | **Pause** | `Esc` or `P` | Menu |
 | **Larp Settings Menu** | **`F10`** | — |
@@ -54,14 +54,14 @@ The keys press pad buttons, and the game's **Default** scheme gives each button 
 |---|---|---|---|
 | LB (Tab) | Holster; hold for the loadout wheel | Holster | Holster everywhere |
 | LT / RT (right / left mouse) | Aim / interact, shoot | Brake / reverse, accelerate | Aircraft: throttle down / up. Bicycle: brake, pedal. Parachute: brake left / right |
-| RB (Q, middle click) | Cover | Shoot | Aiming: quick throw (second scheme). Aircraft, swimming: shoot, dive |
+| RB (Q) | Cover | Shoot | Aiming: quick throw (second scheme). Aircraft, swimming: shoot, dive |
 | A (Space) | Jump / climb | Handbrake | Bicycle: sprint. Swimming: surface. Parachute: open |
 | B (Ctrl) | Crouch (Rest, second scheme) | Headlights (Duck, second scheme) | Bicycle: bunnyhop. Aircraft: yaw right |
-| X (B key) | Melee | Melee | Aircraft: yaw left |
+| X (R) | Melee | Melee | Aircraft: yaw left |
 | Y (F, E) | Interact | Exit vehicle | Aiming: quick swap weapon. Bicycle: dismount. Parachute: detach |
 | L3 (Shift) | Run | Horn / nitrous | Bicycle: bell. Aircraft: undercarriage. Swimming: swim faster |
 | R3 (C) | Look behind (aiming: zoom / throw path) | Look behind | |
-| D-pad Up (Up, T) | Cellphone (Waink app, second scheme) | Cellphone (Interact, second scheme) | Aiming: zoom scope in |
+| D-pad Up (Up, middle click) | Cellphone (Waink app, second scheme) | Cellphone (Interact, second scheme) | Aiming: zoom scope in |
 | D-pad Left (Left, Q in a car) | Radio controls (Radio menu) | Indicate left (Vehicle menu) | Aiming: switch shoulder |
 | D-pad Down (Down) | Objective / minimap (Quick navigation) | Objective / minimap (Quick navigation) | Aiming: zoom scope out |
 | D-pad Right (Right) | Detonate explosives (Partner menu) | Indicate right (Partner menu) | Aiming: detonate explosives |
@@ -70,7 +70,7 @@ The keys press pad buttons, and the game's **Default** scheme gives each button 
 - **Keyboard driving** (on by default in Classic PC, configurable with `keyboard_driving` in `controls.ini`). At the wheel, `W` / `S` are gas / brake, `A` / `D` steer, `Space` is the handbrake, and `Shift` / `Ctrl` lean.
 - **No vehicle camera auto-center** (`vehicle_auto_center = 0`, or `LARP_VEHICLE_AUTO_CENTER=0`): in a vehicle the camera stays where you left it.
 
-- **Horn / radio / headlights** (Classic PC binds `G`, `Q` and `H`). With keyboard driving enabled, these keys sound the horn, open the radio / vehicle menu, and toggle headlights.
+- **Horn / radio / headlights** (Classic PC binds `E`, `Q` and `H`). With keyboard driving enabled, these keys sound the horn, open the radio / vehicle menu, and toggle headlights.
 
 - **Pilot-seat flight keys** (Classic PC, configurable with the flight bindings in `controls.ini`). Hold `W` to accelerate or climb in a helicopter and `S` to brake or descend. `A` / `D` work the rudder. To take off in a plane, build speed with `W` and keep it held while pulling the nose up with `Num5` or `K`. `Num8` / `I` lower the nose. `Num4` / `J` and `Num6` / `L` roll left and right. `Num+` / `Num-` are alternate throttle keys and `Num7` / `Num9` are alternate rudder keys. `Space` / `Num0` fire and `G` toggles the landing gear. Turn NumLock on to use the numpad. Mouse buttons keep their trigger inputs unless a flight binding claims them. Set `flight_mouse = 1` (or `LARP_FLIGHT_MOUSE=1`) to control pitch and roll with the mouse in the pilot seat.
 

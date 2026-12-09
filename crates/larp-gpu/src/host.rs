@@ -15204,8 +15204,10 @@ impl Meter {
             self.caption = Some(buffer);
         }
         let Some(caption) = &self.caption else { return };
-        let text = format!(" | LarpCity {} {fps:.0} fps {ms:.1} ms/frame {draws:.0} draws/frame", build_name());
-        let mut text: Vec<u16> = caption.iter().copied().chain(text.encode_utf16()).collect();
+        // "Scarlett | <game> | modified Larp, Gimzzy | F FPS | M ms | D draws": the game's name from its manifest.
+        let text = crate::shell::caption_for(caption, fps, draws);
+        let _ = (ms, build_name());
+        let mut text: Vec<u16> = text.encode_utf16().collect();
         text.push(0);
         // Setting the text waits for the window's thread (a title thread,
         // which may not pump for a while), so a thread of ours does it and
@@ -17448,6 +17450,8 @@ impl Host {
             Some(hwnd) => hwnd,
             None => window(width, height)?,
         };
+        // The game's logos as the window's icons, on a thread of their own (a failure leaves the window's own).
+        crate::shell::set_icons(hwnd);
         self.log_video_memory("right before the swap chain is made");
         // SAFETY: plain object creation for our window.
         unsafe {

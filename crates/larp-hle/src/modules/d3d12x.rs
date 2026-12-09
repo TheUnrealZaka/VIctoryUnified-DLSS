@@ -19,6 +19,13 @@ extern "system" fn create_device(
 ) -> HRESULT {
     larp_gpu::resource::use_allocator(super::xmem::XMemAlloc, super::xmem::XMemFree);
     larp_gpu::on_failure(host_gpu_failed);
+    // The title's folder: its manifest names the game and its logos for the window.
+    if let Some(dir) = crate::runtime::main_image()
+        .and_then(crate::runtime::image_path)
+        .and_then(|exe| exe.parent().map(std::path::Path::to_owned))
+    {
+        larp_gpu::shell::use_title_dir(dir);
+    }
     device::create(adapter, parameters, iid, out)
 }
 

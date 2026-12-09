@@ -356,7 +356,7 @@ extern "system" fn window_proc(
     // SAFETY: `title` is the procedure or Win32 ANSI/Unicode call-proc token
     // saved by `hook`. Fall back to `DefWindowProcW` if absent rather than
     // calling `CallWindowProcW(NULL, ...)`.
-    unsafe {
+    let result = unsafe {
         match title.filter(|&p| p != 0) {
             Some(proc) => {
                 let proc = std::mem::transmute::<isize, wm::WNDPROC>(proc);
@@ -364,7 +364,12 @@ extern "system" fn window_proc(
             }
             None => wm::DefWindowProcW(hwnd, message, wparam, lparam),
         }
+    };
+    // The icons the host gave the window (the game's logos) go with it.
+    if message == wm::WM_NCDESTROY {
+        larp_gpu::shell::window_destroyed(hwnd as usize);
     }
+    result
 }
 
 static ENDING: AtomicBool = AtomicBool::new(false);

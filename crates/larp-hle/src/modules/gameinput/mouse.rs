@@ -1621,8 +1621,8 @@ const CLASSIC_PRESET: &[(&str, &str)] = &[
     ("walk", "G"),
     // Space -> A (jump / climb; handbrake in a vehicle): the ini's `sprint`.
     ("sprint", "SPACE"),
-    // X is melee in the game's Default layout.
-    ("jump", "B"),
+    // R -> X: reload with a weapon, loot / melee otherwise (X is melee in the game's Default layout).
+    ("jump", "R"),
     // Shift -> L3 (run). Not `sprint` (that is A).
     ("crouch", "SHIFT"),
     // Ctrl -> B (crouch / rest).
@@ -1631,8 +1631,7 @@ const CLASSIC_PRESET: &[(&str, &str)] = &[
     ("enter_vehicle", "F, E"),
     ("interact", "none"),
     ("weapon_wheel", "TAB"),
-    // The middle button can press RB while the other hand holds Tab (LB).
-    ("cover", "Q, MOUSE3"),
+    ("cover", "Q"),
     ("look_behind", "C"),
     ("focus", "CAPSLOCK"),
     ("confirm", "ENTER"),
@@ -1641,7 +1640,8 @@ const CLASSIC_PRESET: &[(&str, &str)] = &[
     ("menu", "ESC"),
     ("pause", "P"),
     ("map", "none"),
-    ("dpad_up", "UP, T"),
+    // Up arrow or the middle button: the phone (D-pad Up).
+    ("dpad_up", "UP, MOUSE3"),
     ("dpad_down", "DOWN"),
     ("dpad_left", "LEFT"),
     ("dpad_right", "RIGHT"),
@@ -1649,14 +1649,14 @@ const CLASSIC_PRESET: &[(&str, &str)] = &[
     ("shoot_key", "X"),
     ("handbrake", "SPACE"),
     ("right_stick_mouse", "ALT"),
-    ("horn", "G"),
+    ("horn", "E"),
     // Q in a vehicle -> D-pad Left (radio on foot; indicator / vehicle menu at the wheel).
     ("radio_wheel", "Q"),
     ("headlights", "H"),
     // Added after the profile shipped (see `PRESET_ADDITIONS`): puzzle drag
     // on the mouse's side buttons, and classic PC flight keys (pilot seat only).
     ("left_stick_drag", "MOUSE4"),
-    ("right_stick_drag", "R, MOUSE5"),
+    ("right_stick_drag", "MOUSE5"),
     // W/S work the throttle, A/D the rudder. IJKL mirror the numpad pitch and roll
     // so the throttle and stick can be held together on any keyboard.
     ("flight_throttle_up", "W, NUMADD"),
@@ -3619,9 +3619,9 @@ mod tests {
             }
             entries = parse_ini_text(&text);
             assert_eq!(load_profile(&mut text, &mut entries), Profile::Classic);
-            assert_eq!(entries.get("cover").map(String::as_str), Some("Q, MOUSE3"));
-            assert_eq!(entries.get("jump").map(String::as_str), Some("B"));
-            assert_eq!(entries.get("right_stick_drag").map(String::as_str), Some("R, MOUSE5"));
+            assert_eq!(entries.get("cover").map(String::as_str), Some("Q"));
+            assert_eq!(entries.get("jump").map(String::as_str), Some("R"));
+            assert_eq!(entries.get("right_stick_drag").map(String::as_str), Some("MOUSE5"));
             assert_eq!(entries.get("sensitivity").map(String::as_str), Some("2.0"));
             assert_eq!(parse_ini_text(&text), entries);
         }
@@ -3742,9 +3742,9 @@ mod tests {
         // F / E interact or enter (Y), not D-pad Right.
         assert_eq!(press(b'F'), Y);
         assert_eq!(press(b'E'), Y);
-        // R moves the puzzle stick without pressing a pad button.
-        assert_eq!(press(b'R'), 0);
-        assert!(any_bound_vk_held(&[ks(b'R')], 0, &b.right_drag_vks));
+        // R reloads / loots / melees (X); the puzzle stick follows Mouse5.
+        assert_eq!(press(b'R'), X);
+        assert!(!any_bound_vk_held(&[ks(b'R')], 0, &b.right_drag_vks));
         assert!(any_bound_vk_held(&[], MB_X2, &b.right_drag_vks));
         assert_eq!(press(b'Q'), RIGHT_SHOULDER);
         assert_eq!(press(b'C'), RIGHT_STICK);
@@ -3752,18 +3752,17 @@ mod tests {
         assert_eq!(press(0x09), LEFT_SHOULDER);
         assert_eq!(press(0x14), LEFT_STICK | RIGHT_STICK);
         // Tab can stay held while the mouse switches panels (LB + RB).
-        assert_eq!(
-            eval_buttons(&b, &[ks(0x09)], MB_MIDDLE, false, false, false),
-            LEFT_SHOULDER | RIGHT_SHOULDER,
-        );
-        assert_eq!(eval_buttons(&b, &[], MB_MIDDLE, false, false, false), RIGHT_SHOULDER);
-        // Keyboard B still sends melee (X).
-        assert_eq!(press(b'B'), X);
+        // (Q while Tab is held, now that the middle button is the phone.)
+        assert_eq!(eval_buttons(&b, &[ks(0x09), ks(b'Q')], 0, false, false, false), LEFT_SHOULDER | RIGHT_SHOULDER);
+        // The middle button is the phone (D-pad Up), not cover.
+        assert_eq!(eval_buttons(&b, &[], MB_MIDDLE, false, false, false), UP);
         // In a vehicle: Space handbrake is A (same button), G horn, Q D-pad Left, H headlights (B).
         assert_eq!(eval_buttons(&b, &[ks(0x20)], 0, true, false, false), A);
-        assert_eq!(eval_buttons(&b, &[ks(b'G')], 0, true, false, false), LEFT_STICK);
+        assert_eq!(eval_buttons(&b, &[ks(b'E')], 0, true, false, false), LEFT_STICK);
         assert_eq!(eval_buttons(&b, &[ks(b'Q')], 0, true, false, false), LEFT);
         assert_eq!(eval_buttons(&b, &[ks(b'H')], 0, true, false, false), B);
+        // On foot E interacts / talks (Y), only at the wheel is it the horn.
+        assert_eq!(press(b'E'), Y);
         // On foot G walks (no pad button) and H is only headlights in a vehicle.
         assert_eq!(press(b'G'), 0);
         assert_eq!(press(b'H'), 0);
@@ -4166,7 +4165,7 @@ mod tests {
         unique.dedup();
         assert_eq!(all.len(), unique.len(), "a key is bound to two flight actions: {all:?}");
         assert_eq!(b.left_drag_vks, vec![0x05]);
-        assert_eq!(b.right_drag_vks, vec![b'R', 0x06]);
+        assert_eq!(b.right_drag_vks, vec![0x06]);
         for k in PRESET_ADDITIONS {
             assert!(CLASSIC_PRESET.iter().any(|&(n, _)| n == *k), "{k} is not in the preset");
             assert!(CONTROLS.iter().any(|m| m.key == *k && m.default_text == "none"), "{k}: unbound by default");
