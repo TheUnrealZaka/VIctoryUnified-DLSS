@@ -194,14 +194,19 @@ extern "system" fn window_proc(
         return handled;
     }
     // SAFETY: the procedure `hook` stored, called the way the system would.
-    unsafe {
+    let result = unsafe {
         let title = wm::GetPropW(hwnd, TITLE_PROC);
         if message == wm::WM_NCDESTROY {
             wm::RemovePropW(hwnd, TITLE_PROC);
         }
         let title = std::mem::transmute::<*mut c_void, wm::WNDPROC>(title);
         wm::CallWindowProcW(title, hwnd, message, wparam, lparam)
+    };
+    // The icons the host gave the window (the game's logos) go with it.
+    if message == wm::WM_NCDESTROY {
+        larp_gpu::shell::window_destroyed(hwnd as usize);
     }
+    result
 }
 
 /// Suspends the title as the console does when it ends it, runs `then`
