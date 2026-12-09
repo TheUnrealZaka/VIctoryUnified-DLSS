@@ -211,56 +211,56 @@ pub(crate) const CONTROLS: &[ControlMeta] = &[
         key: "sprint",
         aliases: &["a"],
         label: "Jump / Confirm (A)",
-        about: "Default game layout: jump on foot, confirm in menus, handbrake in vehicles.",
+        about: "Xbox A. Jump / climb on foot, handbrake in cars, sprint on a bicycle, surface when swimming, open the parachute, confirm in menus.",
         default_text: "Shift",
     },
     ControlMeta {
         key: "jump",
         aliases: &["x"],
         label: "Melee (X)",
-        about: "Default game layout: melee on foot and contextual actions.",
+        about: "Xbox X. Melee on foot, in cars and on a bicycle, punch / kick in a fight, yaw left in aircraft.",
         default_text: "Space",
     },
     ControlMeta {
         key: "reload",
         aliases: &["b"],
         label: "Crouch / Back (B)",
-        about: "Default game layout: crouch on foot and go back in menus.",
+        about: "Xbox B. Crouch on foot (Rest in the second scheme), headlights in cars (Duck in the second scheme), bunnyhop on a bicycle, yaw right in aircraft, back in menus.",
         default_text: "R",
     },
     ControlMeta {
         key: "enter_vehicle",
         aliases: &["y"],
         label: "Enter / Hijack (Y)",
-        about: "Xbox Y: enter, hijack, or exit vehicles.",
+        about: "Xbox Y. Interact on foot, enter / hijack / exit vehicles, dismount a bicycle, quick swap weapon while aiming, detach the parachute.",
         default_text: "F",
     },
     ControlMeta {
         key: "interact",
         aliases: &[],
-        label: "Interact (D-pad Right)",
-        about: "Context interact action (also drives D-pad Right).",
+        label: "D-pad Right (explosives / partner menu)",
+        about: "D-pad Right: detonate explosives on foot, indicate right in cars, partner menu in the second scheme.",
         default_text: "E",
     },
     ControlMeta {
         key: "weapon_wheel",
         aliases: &["lb"],
-        label: "Weapon wheel (LB)",
-        about: "Left bumper: hold to open the weapon/item wheel.",
+        label: "Holster / loadout wheel (LB)",
+        about: "Left bumper: holster on a tap, hold for the weapon / loadout wheel.",
         default_text: "Tab",
     },
     ControlMeta {
         key: "cover",
         aliases: &["rb"],
         label: "Cover / Next inventory (RB)",
-        about: "Take cover on foot, switch inventory panels while holding the wheel key, fire from vehicles.",
+        about: "Right bumper. Cover on foot, quick throw while aiming (second scheme), shoot from vehicles, switch inventory panels while holding the wheel key.",
         default_text: "Q",
     },
     ControlMeta {
         key: "crouch",
         aliases: &["ls"],
         label: "Sprint / Horn (LS)",
-        about: "Default game layout: sprint on foot, horn in vehicles.",
+        about: "Left stick click. Run on foot, horn / nitrous in cars, bell on a bicycle, undercarriage in aircraft, swim faster.",
         default_text: "Ctrl",
     },
     ControlMeta {
@@ -372,7 +372,7 @@ pub(crate) const CONTROLS: &[ControlMeta] = &[
         key: "headlights",
         aliases: &[],
         label: "Headlights (in vehicle)",
-        about: "While driving (keyboard_driving): toggles headlights (presses X; also duck if held). Replaces that key's on-foot action in a vehicle. Unbound by default.",
+        about: "While driving (keyboard_driving): headlights (presses B, which is Duck in the second scheme). Replaces that key's on-foot action in a vehicle. Unbound by default.",
         default_text: "none",
     },
     ControlMeta {
@@ -538,7 +538,7 @@ struct Bindings {
     horn_vks: Vec<u8>,
     /// Held while driving: radio / vehicle menu (presses D-pad Left). None by default.
     radio_vks: Vec<u8>,
-    /// Held while driving: headlights (presses X). None by default.
+    /// Held while driving: headlights (presses B). None by default.
     headlights_vks: Vec<u8>,
     /// Held: the mouse places the left / right stick (puzzle drag). None by default.
     left_drag_vks: Vec<u8>,
@@ -3020,7 +3020,7 @@ fn eval_buttons(
             buttons |= LEFT;
         }
         if any_bound_vk_held(keys, mb, &cfg.headlights_vks) {
-            buttons |= X;
+            buttons |= B;
         }
     }
     if handbrake_active && bound_vk_held(keys, mb, cfg.handbrake_vk) {
@@ -3714,9 +3714,9 @@ mod tests {
         assert_eq!(eval_buttons(&b, &[ks(b'G')], 0, true, false, false), LEFT_STICK);
         assert_eq!(eval_buttons(&b, &[ks(b'Q')], 0, true, false, false), LEFT);
         b.headlights_vks = vec![b'H'];
-        // On foot H does nothing; driving, H is headlights (X).
+        // On foot H does nothing; driving, H is headlights (B).
         assert_eq!(eval_buttons(&b, &[ks(b'H')], 0, false, false, false), 0);
-        assert_eq!(eval_buttons(&b, &[ks(b'H')], 0, true, false, false), X);
+        assert_eq!(eval_buttons(&b, &[ks(b'H')], 0, true, false, false), B);
     }
 
     /// W / S drive only with keyboard_driving on (#2278); their help says so.
@@ -3759,11 +3759,11 @@ mod tests {
         assert_eq!(eval_buttons(&b, &[], MB_MIDDLE, false, false, false), RIGHT_SHOULDER);
         // Keyboard B still sends melee (X).
         assert_eq!(press(b'B'), X);
-        // In a vehicle: Space handbrake is A (same button), G horn, Q D-pad Left, H headlights (X).
+        // In a vehicle: Space handbrake is A (same button), G horn, Q D-pad Left, H headlights (B).
         assert_eq!(eval_buttons(&b, &[ks(0x20)], 0, true, false, false), A);
         assert_eq!(eval_buttons(&b, &[ks(b'G')], 0, true, false, false), LEFT_STICK);
         assert_eq!(eval_buttons(&b, &[ks(b'Q')], 0, true, false, false), LEFT);
-        assert_eq!(eval_buttons(&b, &[ks(b'H')], 0, true, false, false), X);
+        assert_eq!(eval_buttons(&b, &[ks(b'H')], 0, true, false, false), B);
         // On foot G walks (no pad button) and H is only headlights in a vehicle.
         assert_eq!(press(b'G'), 0);
         assert_eq!(press(b'H'), 0);

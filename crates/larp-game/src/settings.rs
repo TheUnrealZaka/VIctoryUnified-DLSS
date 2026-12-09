@@ -57,6 +57,8 @@ pub enum Target {
     /// The title's first-person view (`larp_hle::firstperson`): 0 off,
     /// 1 on.
     FirstPerson,
+    /// The picture's window, borderless over its monitor (`larp_gpu::ask_fullscreen`): 0 off, 1 on.
+    Fullscreen,
     /// Display language for the layer's menu, overlay and advisor
     /// (`larp_core::i18n`): index into `LANGUAGE_TAGS`, or `None` for auto.
     Language,
@@ -86,6 +88,7 @@ impl Target {
             Target::NvapiCvv => Some("off"),
             Target::Language => Some("auto"),
             Target::FirstPerson => Some("off"),
+            Target::Fullscreen => Some("off"),
         }
     }
 
@@ -106,6 +109,7 @@ impl Target {
             | Target::TextureDetail
             | Target::NvapiCvv
             | Target::FirstPerson
+            | Target::Fullscreen
             | Target::Language => false,
         }
     }
@@ -419,6 +423,16 @@ pub const SETTINGS: &[Setting] = &[
         choices: &[c("dlss", 1.0), c("fsr", 2.0), c("mvfg", 3.0), c("ditto", 4.0)],
         when: When::Now,
         env: Some("LARP_FRAME_GENERATOR"),
+    },
+    Setting {
+        key: "fullscreen",
+        page: Page::Picture,
+        label: "Fullscreen",
+        about: "A borderless window over the whole monitor, as Alt+Enter makes it (the new look's Display mode row is the same switch).",
+        target: Target::Fullscreen,
+        choices: &[c("off", 0.0), c("on", 1.0)],
+        when: When::Now,
+        env: Some("LARP_FULLSCREEN"),
     },
     Setting {
         key: "reflex",

@@ -17566,7 +17566,17 @@ impl Host {
                 .unwrap_or_default()
                 .trim()
                 .to_ascii_lowercase();
+            let wished = FULLSCREEN_WISH.load(Ordering::Acquire);
             match display_mode.as_str() {
+                _ if wished => {
+                    let _ = windows::Win32::UI::WindowsAndMessaging::PostMessageW(
+                        Some(hwnd),
+                        WM_APP_BORDERLESS,
+                        windows::Win32::Foundation::WPARAM(0),
+                        windows::Win32::Foundation::LPARAM(0),
+                    );
+                    tracing::info!("display mode: borderless fullscreen queued for the Fullscreen setting");
+                }
                 "borderless" | "borderless-fullscreen" | "borderless_fullscreen" | "fullscreen" | "exclusive" => {
                     let _ = windows::Win32::UI::WindowsAndMessaging::PostMessageW(
                         Some(hwnd),
@@ -18549,6 +18559,16 @@ pub fn set_borderless(on: bool) -> bool {
         )
         .is_ok()
     }
+}
+
+/// The picture's window is wished borderless (the F10 Fullscreen row, `LARP_FULLSCREEN`).
+static FULLSCREEN_WISH: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Asks for the picture's window to cover its monitor, or not. Before there is
+/// a window the wish is kept and the window is made so when it is shown.
+pub fn ask_fullscreen(on: bool) {
+    FULLSCREEN_WISH.store(on, Ordering::Release);
+    set_borderless(on);
 }
 
 pub fn alt_enter(hwnd: *mut std::ffi::c_void, message: u32, wparam: usize, lparam: isize) -> bool {

@@ -47,6 +47,25 @@ Use `profile = classic`, `profile = modern` or `profile = custom` in `controls.i
 ### Sharing `F10` settings (export / import)
 `F10` → Picture → **Export settings** writes every `F10` setting to `larp-settings-export.ini` beside `settings.ini` and shows it in Explorer; **Import settings** (same tab; `F10` → Display → Menu in the new look) reads such a file chosen in the Windows file dialog and applies it through the menu's own save. The file has `[larp-settings]` (`format`, `version = 1`), `[settings]` (the `settings.ini` options), `[menu]` (the menu's own options and start options) and `[controls]` (profile, mouse options, keyboard driving and, for a Custom profile, every binding). Unknown keys are ignored; invalid values are skipped, and the result line says how many were applied, skipped and ignored and whether some wait for the next start. Never exported or imported: folders and paths (`pipeline_cache_dir`, anything `*_dir` / path / DLL / device-like), and the memory budgets (`stream_budget`, `card_budget`), which depend on the machine. An option fixed by an environment variable or the command line is skipped.
 
+### What each key does in the game's controller schemes
+The keys press pad buttons, and the game's **Default** scheme gives each button its action. This table is read off the game's own Control Scheme screen (Pause > Settings > Control Scheme; the screen shows a second wording for some buttons, noted as "second scheme").
+
+| Button (key) | On foot | In a car / boat | Other |
+|---|---|---|---|
+| LB (Tab) | Holster; hold for the loadout wheel | Holster | Holster everywhere |
+| LT / RT (right / left mouse) | Aim / interact, shoot | Brake / reverse, accelerate | Aircraft: throttle down / up. Bicycle: brake, pedal. Parachute: brake left / right |
+| RB (Q, middle click) | Cover | Shoot | Aiming: quick throw (second scheme). Aircraft, swimming: shoot, dive |
+| A (Space) | Jump / climb | Handbrake | Bicycle: sprint. Swimming: surface. Parachute: open |
+| B (Ctrl) | Crouch (Rest, second scheme) | Headlights (Duck, second scheme) | Bicycle: bunnyhop. Aircraft: yaw right |
+| X (B key) | Melee | Melee | Aircraft: yaw left |
+| Y (F, E) | Interact | Exit vehicle | Aiming: quick swap weapon. Bicycle: dismount. Parachute: detach |
+| L3 (Shift) | Run | Horn / nitrous | Bicycle: bell. Aircraft: undercarriage. Swimming: swim faster |
+| R3 (C) | Look behind (aiming: zoom / throw path) | Look behind | |
+| D-pad Up (Up, T) | Cellphone (Waink app, second scheme) | Cellphone (Interact, second scheme) | Aiming: zoom scope in |
+| D-pad Left (Left, Q in a car) | Radio controls (Radio menu) | Indicate left (Vehicle menu) | Aiming: switch shoulder |
+| D-pad Down (Down) | Objective / minimap (Quick navigation) | Objective / minimap (Quick navigation) | Aiming: zoom scope out |
+| D-pad Right (Right) | Detonate explosives (Partner menu) | Indicate right (Partner menu) | Aiming: detonate explosives |
+
 ### Vehicle Controls
 - **Keyboard driving** (on by default in Classic PC, configurable with `keyboard_driving` in `controls.ini`). At the wheel, `W` / `S` are gas / brake, `A` / `D` steer, `Space` is the handbrake, and `Shift` / `Ctrl` lean.
 - **No vehicle camera auto-center** (`vehicle_auto_center = 0`, or `LARP_VEHICLE_AUTO_CENTER=0`): in a vehicle the camera stays where you left it.
