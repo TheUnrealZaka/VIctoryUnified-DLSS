@@ -2615,6 +2615,19 @@ pub fn handle_window_message(
         let _ = register_raw_mouse_if_unset(target);
     }
 
+    if matches!(
+        message,
+        wm::WM_KEYDOWN
+            | wm::WM_SYSKEYDOWN
+            | wm::WM_LBUTTONDOWN
+            | wm::WM_RBUTTONDOWN
+            | wm::WM_MBUTTONDOWN
+            | wm::WM_XBUTTONDOWN
+            | wm::WM_MOUSEWHEEL
+    ) {
+        super::note_input(super::LastInput::KeyboardMouse);
+    }
+
     // Fast path for high-rate captured `WM_INPUT` packets: skip `mapmouse::is_map_active()`
     // when the 8 ms poll recently confirmed the map is closed.
     let hint_fresh = {
@@ -2880,6 +2893,10 @@ pub fn handle_window_message(
                 RAW_DY.fetch_add(dy, Ordering::Relaxed);
                 if dx != 0 || dy != 0 {
                     crate::vehicle::note_mouse_motion();
+                }
+                // At least 4 raw counts, so nudging the desk does not switch the live prompts to the keyboard.
+                if dx.saturating_abs().saturating_add(dy.saturating_abs()) >= 4 {
+                    super::note_input(super::LastInput::KeyboardMouse);
                 }
                 // The direct camera's share (LARP_MOUSE_CAMERA=direct; nothing otherwise).
                 if !RIGHT_STICK_MOUSE_ACTIVE.load(Ordering::Relaxed) {

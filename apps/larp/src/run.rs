@@ -149,30 +149,46 @@ pub fn run(
     //   LARP_PROMPTS=keys|keycaps|keyboard|kb: force PC keyboard key-cap prompts
     //   LARP_PROMPTS=xbox: keep stock Xbox prompts
     {
-        let style = match prompts_asked(std::env::var_os("LARP_PROMPTS").as_deref()) {
-            PromptsAsked::Auto => auto_prompt_style(),
-            PromptsAsked::Xbox => None,
-            PromptsAsked::Forced(style) => Some(style),
-        };
-        if let Some(style) = style {
-            let label = match style {
-                larp_game::prompts::Style::PlayStation => "PlayStation symbols",
-                larp_game::prompts::Style::KeyCaps => "Keyboard key caps",
-            };
-            
-            if style == larp_game::prompts::Style::KeyCaps
-                && larp_hle::modules::gameinput::mouse::mnk_enabled()
-            {
-                larp_game::prompts::use_bound_keys(
-                    larp_hle::modules::gameinput::mouse::bound_keys(),
-                );
-            }
-            
-            if let Some(b) = build {
-                match unsafe { larp_game::prompts::hook::install(&image, b.key_prompts, style) } {
-                    Ok(()) => println!("prompts        {label}: hook placed"),
-                    Err(refused) => println!("prompts        {label}: {refused}"),
+        use larp_game::prompts::Style;
+        use larp_hle::modules::gameinput::{self, LastInput};
+        let asked = prompts_asked(std::env::var_os("LARP_PROMPTS").as_deref());
+        if asked != PromptsAsked::Xbox && gameinput::mouse::mnk_enabled() {
+            larp_game::prompts::use_bound_keys(gameinput::mouse::bound_keys());
+        }
+        if let Some(b) = build {
+            match asked {
+                PromptsAsked::Auto => {
+                    // Live: every look is in the icon movie, and the one shown follows the device used last
+                    // (a key, a mouse button or the mouse: key caps; a DualSense: PlayStation; any other pad:
+                    // the stock Xbox icons). Until something is used, what the start would have picked.
+                    let at_start = auto_prompt_style();
+                    let pick: larp_game::prompts::hook::Pick = Box::new(move || match gameinput::last_input() {
+                        None => at_start,
+                        Some(LastInput::KeyboardMouse) => Some(Style::KeyCaps),
+                        Some(LastInput::PlayStationPad) => Some(Style::PlayStation),
+                        Some(LastInput::Pad) => None,
+                    });
+                    // SAFETY: the image is mapped and no title threads run yet.
+                    match unsafe {
+                        larp_game::prompts::hook::install(&image, b.key_prompts, vec![Style::KeyCaps, Style::PlayStation], pick)
+                    } {
+                        Ok(()) => println!("prompts        live auto (keys / PlayStation / Xbox): hook placed"),
+                        Err(refused) => println!("prompts        live auto: {refused}"),
+                    }
                 }
+                PromptsAsked::Forced(style) => {
+                    let label = match style {
+                        Style::PlayStation => "PlayStation symbols",
+                        Style::KeyCaps => "Keyboard key caps",
+                    };
+                    let pick: larp_game::prompts::hook::Pick = Box::new(move || Some(style));
+                    // SAFETY: the image is mapped and no title threads run yet.
+                    match unsafe { larp_game::prompts::hook::install(&image, b.key_prompts, vec![style], pick) } {
+                        Ok(()) => println!("prompts        {label}: hook placed"),
+                        Err(refused) => println!("prompts        {label}: {refused}"),
+                    }
+                }
+                PromptsAsked::Xbox => {}
             }
         }
         larp_hle::modules::gameinput::install_dualsense_triggers();
