@@ -350,15 +350,16 @@ pub(crate) const CONTROLS: &[ControlMeta] = &[
     ControlMeta { key: "LB", aliases: &[], label: "Weapon Wheel / Loadout (LB)", about: "Xbox Left Bumper.", default_text: "Tab" },
     ControlMeta { key: "RB", aliases: &[], label: "Cover / Car Fire (RB)", about: "Xbox Right Bumper.", default_text: "Q, Mouse5" },
     ControlMeta { key: "LS", aliases: &[], label: "Crouch / Horn (LS)", about: "Xbox Left Stick click (crouch on foot, horn in vehicles, gear in aircraft).", default_text: "Ctrl" },
-    ControlMeta { key: "RS", aliases: &[], label: "Look Behind (RS)", about: "Xbox Right Stick click.", default_text: "C, Mouse3" },
+    ControlMeta { key: "RS", aliases: &[], label: "Look Behind (RS)", about: "Xbox Right Stick click.", default_text: "C" },
     ControlMeta { key: "Focus", aliases: &[], label: "Focus / Special (LS+RS)", about: "1-button LS + RS press simultaneously.", default_text: "CapsLock, Mouse4" },
     ControlMeta { key: "Menu", aliases: &[], label: "Pause / Menu (Start)", about: "Open pause menu.", default_text: "Esc" },
     ControlMeta { key: "View", aliases: &[], label: "Camera / Map (View)", about: "Cycle camera distance or open map in aircraft.", default_text: "V" },
-    ControlMeta { key: "DpadUp", aliases: &[], label: "D-Pad Up (Phone)", about: "D-Pad Up / Cellphone.", default_text: "Up" },
+    ControlMeta { key: "DpadUp", aliases: &[], label: "D-Pad Up (Phone)", about: "D-Pad Up / Cellphone (Up arrow or the middle mouse button).", default_text: "Up, Mouse3" },
     ControlMeta { key: "DpadDown", aliases: &[], label: "D-Pad Down", about: "D-Pad Down / Quick Navigation.", default_text: "Down" },
     ControlMeta { key: "DpadLeft", aliases: &[], label: "D-Pad Left", about: "D-Pad Left / Vehicle Menu.", default_text: "Left" },
     ControlMeta { key: "DpadRight", aliases: &[], label: "D-Pad Right / Interact", about: "D-Pad Right / Context Interact / Partner Menu.", default_text: "E, Right" },
     ControlMeta { key: "Handbrake", aliases: &[], label: "Driving Handbrake (A)", about: "Land-vehicle handbrake when KeyboardDriving=1 (boats keep Space=X to jump).", default_text: "Space" },
+    ControlMeta { key: "Horn", aliases: &["horn"], label: "Vehicle Horn (LS)", about: "Horn at the wheel of a land vehicle or boat (presses the left stick; E is Interact on foot).", default_text: "E" },
     ControlMeta { key: "AircraftYawLeft", aliases: &["aircraft_yaw_left", "YawLeft"], label: "Aircraft Yaw Left (X)", about: "Yaw left in aircraft when KeyboardDriving=1 (Space fires RB when Q is yaw).", default_text: "Q" },
     ControlMeta { key: "AircraftYawRight", aliases: &["aircraft_yaw_right", "YawRight"], label: "Aircraft Yaw Right (B)", about: "Yaw right in aircraft when KeyboardDriving=1 (default E; Delete disables).", default_text: "E" },
     ControlMeta { key: "Headlights", aliases: &["headlights"], label: "Vehicle Headlights (Native)", about: "Native PC headlights toggle in cars without ducking (requires NativeActions=1).", default_text: "H" },
@@ -396,6 +397,7 @@ SwitchShoulder = X
 Dive = Ctrl
 VehicleAim = Mouse2
 Handbrake = Space
+Horn = E
 AircraftYawLeft = Q
 AircraftYawRight = E
 Focus = CapsLock, Mouse4
@@ -415,10 +417,10 @@ Y = F
 LB = Tab
 RB = Q, Mouse5
 LS = Ctrl
-RS = C, Mouse3
+RS = C
 Menu = Esc
 View = V
-DpadUp = Up
+DpadUp = Up, Mouse3
 DpadDown = Down
 DpadLeft = Left
 DpadRight = E, Right
@@ -472,6 +474,8 @@ struct Bindings {
     /// Land-vehicle handbrake key (`Seat::Driver` -> `A`; default Space; yields to `X`
     /// on boats for boat-to-boat jump and in Cinematic Camera for Auto Drive).
     handbrake: u8,
+    /// Horn key (`Seat::Driver` / `Seat::BoatDriver` -> `LS`; default E, which is Interact on foot).
+    horn: u8,
     /// Aircraft yaw left / right keys (`Seat::AircraftPilot` -> `X` / `B`; default Q / E).
     aircraft_yaw_left: u8,
     aircraft_yaw_right: u8,
@@ -671,6 +675,7 @@ fn parse_bindings(file: &str, live: bool) -> Result<Bindings, String> {
         prompts: PromptMode::default(),
         focus: vec![0x14],
         handbrake: 0x20,
+        horn: b'E',
         aircraft_yaw_left: b'Q',
         aircraft_yaw_right: b'E',
         right_stick_mouse: 0x12,
@@ -765,6 +770,10 @@ fn parse_bindings(file: &str, live: bool) -> Result<Bindings, String> {
                 let keys = input.split(',').map(|k| key(k).ok_or_else(err)).collect::<Result<Vec<_>, _>>()?;
                 b.focus.extend(keys);
             }
+            continue;
+        }
+        if out.eq_ignore_ascii_case("Horn") {
+            b.horn = if is_unbound(input) { 0 } else { key(input).ok_or_else(err)? };
             continue;
         }
         if out.eq_ignore_ascii_case("Handbrake") {
@@ -1160,7 +1169,8 @@ fn bound_keys_of(b: &Bindings) -> Vec<(larp_core::pad::PadControl, Vec<u8>)> {
         (C::Right, btn(RIGHT)),
         (C::LeftShoulder, btn(LEFT_SHOULDER)),
         (C::RightShoulder, btn(RIGHT_SHOULDER)),
-        (C::LeftStick, btn(LEFT_STICK)),
+        // The horn key (E) presses LS at the wheel, so a horn prompt can name it.
+        (C::LeftStick, dedup(btn(LEFT_STICK).into_iter().chain([b.horn]).collect())),
         (C::RightStick, btn(RIGHT_STICK)),
         (C::LeftTrigger, axis(0)),
         (C::RightTrigger, axis(1)),
@@ -1262,6 +1272,9 @@ pub(crate) fn format_binding(control_key: &str) -> String {
     }
     if control_key.eq_ignore_ascii_case("Focus") {
         return fmt_list(&b.focus);
+    }
+    if control_key.eq_ignore_ascii_case("Horn") {
+        return fmt_one(b.horn);
     }
     if control_key.eq_ignore_ascii_case("Handbrake") {
         return fmt_one(b.handbrake);
@@ -1460,6 +1473,7 @@ fn eval_pad(
     let driving = in_world && matches!(seat, Seat::Driver | Seat::BoatDriver);
     let handbrake_active =
         in_world && seat == Seat::Driver && !cinematic && !quick_nav_held && b.handbrake != 0;
+    let horn_active = driving && !cinematic && b.horn != 0;
     let piloting = in_world && seat == Seat::AircraftPilot && !quick_nav_held;
     let yaw_left_vk = if piloting { b.aircraft_yaw_left } else { 0 };
     let yaw_right_vk = if piloting { b.aircraft_yaw_right } else { 0 };
@@ -1498,6 +1512,7 @@ fn eval_pad(
         .filter(|&&(vk, bit)| {
             !(driving && lean_key(vk) && bit != LEFT_STICK)
                 && !(handbrake_active && vk == b.handbrake)
+                && !(horn_active && vk == b.horn)
                 && !(yaw_left_vk != 0 && vk == yaw_left_vk)
                 && !(yaw_right_vk != 0 && vk == yaw_right_vk)
                 && !(shoot_fallback_vk != 0 && vk == shoot_fallback_vk)
@@ -1509,6 +1524,10 @@ fn eval_pad(
 
     if handbrake_active && held(b.handbrake) {
         buttons |= A;
+    }
+    // E is Interact on foot (D-Pad Right); at the wheel it is the horn (LS click).
+    if horn_active && held(b.horn) {
+        buttons |= LEFT_STICK;
     }
     if yaw_left_vk != 0 && held(yaw_left_vk) {
         buttons |= X;
@@ -2213,7 +2232,7 @@ mod tests {
              Sprint = none\nSprintMode = tap\n\
              RT = Mouse1\nLT = Mouse2\n\
              A = Shift, Enter\nB = R, Backspace\nX = Space, X\nY = F\n\
-             LB = Tab\nRB = Q\nLS = Ctrl\nRS = C, Mouse3\n\
+             LB = Tab\nRB = Q\nLS = Ctrl\nRS = C\n\
              DpadDown = Down\nDpadRight = E, Right\n\
              Focus = CapsLock, Mouse4\n",
         )
@@ -2270,6 +2289,22 @@ mod tests {
         assert_eq!(press(&custom, 0xA2).buttons, 0);
         let numpad = parse("LS = Num2\n").unwrap();
         assert_eq!(press(&numpad, 0x62).buttons, LEFT_STICK);
+    }
+
+    #[test]
+    fn e_is_interact_on_foot_and_the_horn_at_the_wheel() {
+        let b = stock_bindings();
+        let keys = [ks(b'E')];
+        let pad_in = |seat| {
+            eval_pad(&b, |vk| key_held(&keys, vk), &keys, seat, false, false, UiMode::None, PadState::default(), 0, [0.0; 2])
+        };
+        assert_eq!(pad_in(Seat::None).buttons, RIGHT, "on foot E interacts (D-Pad Right)");
+        assert_eq!(pad_in(Seat::Driver).buttons, LEFT_STICK, "at the wheel E is the horn (LS)");
+        assert_eq!(pad_in(Seat::BoatDriver).buttons, LEFT_STICK, "a boat has a horn too");
+        // The middle mouse button is the phone (D-Pad Up), not look-behind.
+        let phone = parse("DpadUp = Up, Mouse3\nRS = C\n").expect("phone bindings parse");
+        assert!(phone.buttons.contains(&(4, UP)), "Mouse3 is D-Pad Up");
+        assert!(!phone.buttons.iter().any(|&(vk, bit)| vk == 4 && bit == RIGHT_STICK));
     }
 
     #[test]
