@@ -123,7 +123,7 @@ pub fn display_name() -> Option<&'static str> {
 
 /// GIMZZY's credit, which COPYRIGHT-GIMZZY.txt (GPL-3.0 7(b)) requires in the
 /// title, marked as modified.
-const CREDIT: &str = "modified Larp, Gimzzy";
+const CREDIT: &str = "modified Vodka, Gimzzy";
 
 /// The window's caption: product, game, frame rate and time per frame
 /// over the last interval (`fps` 0: no frame was presented in it), draws
@@ -423,21 +423,21 @@ mod tests {
     fn the_caption_says_frame_rate_and_time_per_frame() {
         assert_eq!(
             caption("Grand Theft Auto VI", 8.9, 4225.4),
-            "Scarlett | Grand Theft Auto VI | modified Larp, Gimzzy | 8.9 FPS | 112.4 ms | 4225 draws"
+            "Scarlett | Grand Theft Auto VI | modified Vodka, Gimzzy | 8.9 FPS | 112.4 ms | 4225 draws"
         );
         assert_eq!(
             caption("Americas", 25.0, 10.0),
-            "Scarlett | Americas | modified Larp, Gimzzy | 25.0 FPS | 40.0 ms | 10 draws"
+            "Scarlett | Americas | modified Vodka, Gimzzy | 25.0 FPS | 40.0 ms | 10 draws"
         );
         // No frame presented in the interval.
         assert_eq!(
             caption("Americas", 0.0, 0.0),
-            "Scarlett | Americas | modified Larp, Gimzzy | 0.0 FPS | â€“ ms | 0 draws"
+            "Scarlett | Americas | modified Vodka, Gimzzy | 0.0 FPS | â€“ ms | 0 draws"
         );
         // No name: the field is left out.
         assert_eq!(
             caption("", 30.0, 1.0),
-            "Scarlett | modified Larp, Gimzzy | 30.0 FPS | 33.3 ms | 1 draws"
+            "Scarlett | modified Vodka, Gimzzy | 30.0 FPS | 33.3 ms | 1 draws"
         );
         // The name in a window's text, also in a caption of ours.
         assert_eq!(game_in_caption("Americas"), "Americas");

@@ -14594,7 +14594,7 @@ impl Meter {
             self.caption = Some(buffer);
         }
         let Some(caption) = &self.caption else { return };
-        // "Scarlett | <game> | modified Larp, Gimzzy | F FPS | M ms | D draws": the game's name from its manifest.
+        // "Scarlett | <game> | modified Vodka, Gimzzy | F FPS | M ms | D draws": the game's name from its manifest.
         let text = crate::shell::caption_for(caption, fps, draws);
         let _ = ms;
         let mut text: Vec<u16> = text.encode_utf16().collect();
